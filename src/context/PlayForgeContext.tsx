@@ -47,13 +47,21 @@ interface PlayForgeContextValue {
   currentUser: Developer | null;
   followedHandles: string[];
   hydrated: boolean;
+  storageMode: "local" | "mysql";
   authModalOpen: boolean;
   openAuthModal: () => void;
   closeAuthModal: () => void;
   signInAs: (handle: string) => void;
   signUp: (input: NewDeveloperInput) => { ok: boolean; error?: string };
   signOut: () => void;
-  updateCurrentProfile: (patch: Partial<Pick<Developer, "name" | "tagline" | "bio" | "location" | "website" | "github" | "itchUrl">>) => void;
+  updateCurrentProfile: (
+    patch: Partial<
+      Pick<
+        Developer,
+        "name" | "tagline" | "bio" | "location" | "website" | "github" | "itchUrl"
+      >
+    >
+  ) => void;
   toggleUpvote: (gameId: string) => void;
   hasUpvoted: (game: Game) => boolean;
   addComment: (gameId: string, body: string) => boolean;
@@ -90,9 +98,11 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
   const [currentUserHandle, setCurrentUserHandle] = useState<string | null>("kaivector");
   const [followedHandles, setFollowedHandles] = useState<string[]>(["mira_pixel"]);
   const [hydrated, setHydrated] = useState(false);
+  const [storageMode, setStorageMode] = useState<"local" | "mysql">("local");
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
+    let activeHandle: string | null = "kaivector";
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -104,6 +114,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
           setDevelopers(parsed.developers);
         }
         if (parsed.currentUserHandle !== undefined) {
+          activeHandle = parsed.currentUserHandle;
           setCurrentUserHandle(parsed.currentUserHandle);
         }
         if (Array.isArray(parsed.followedHandles)) {
@@ -112,9 +123,37 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       // Ignore malformed local storage
-    } finally {
-      setHydrated(true);
     }
+
+    let cancelled = false;
+    const query = activeHandle ? `?actor=${encodeURIComponent(activeHandle)}` : "";
+    fetch(`/api/bootstrap${query}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (data.mode === "mysql") {
+          setStorageMode("mysql");
+          if (Array.isArray(data.developers) && data.developers.length > 0) {
+            setDevelopers(data.developers);
+          }
+          if (Array.isArray(data.games)) {
+            setGames(data.games);
+          }
+          if (Array.isArray(data.followedHandles)) {
+            setFollowedHandles(data.followedHandles);
+          }
+        }
+      })
+      .catch(() => {
+        // Stay in local mode if offline
+      })
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -144,6 +183,16 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     if (developers.some((d) => d.handle === handle)) {
       setCurrentUserHandle(handle);
       setAuthModalOpen(false);
+      if (storageMode === "mysql") {
+        fetch(`/api/bootstrap?actor=${encodeURIComponent(handle)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (data?.mode === "mysql" && Array.isArray(data.followedHandles)) {
+              setFollowedHandles(data.followedHandles);
+            }
+          })
+          .catch(() => {});
+      }
     }
   };
 
@@ -154,7 +203,10 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
       .replace(/[^a-z0-9_]/g, "");
 
     if (cleanHandle.length < 3) {
-      return { ok: false, error: "Handle must be at least 3 letters, numbers, or underscores." };
+      return {
+        ok: false,
+        error: "Handle must be at least 3 letters, numbers, or underscores.",
+      };
     }
     if (developers.some((d) => d.handle === cleanHandle)) {
       return { ok: false, error: "That handle is already taken. Try another one." };
@@ -185,6 +237,15 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     setDevelopers((prev) => [newDev, ...prev]);
     setCurrentUserHandle(cleanHandle);
     setAuthModalOpen(false);
+
+    if (storageMode === "mysql") {
+      fetch("/api/devs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newDev),
+      }).catch(() => {});
+    }
+
     return { ok: true };
   };
 
@@ -192,11 +253,21 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     setCurrentUserHandle(null);
   };
 
-  const updateCurrentProfile: PlayForgeContextValue["updateCurrentProfile"] = (patch) => {
+  const updateCurrentProfile: PlayForgeContextValue["updateCurrentProfile"] = (
+    patch
+  ) => {
     if (!currentUserHandle) return;
     setDevelopers((prev) =>
       prev.map((d) => (d.handle === currentUserHandle ? { ...d, ...patch } : d))
     );
+
+    if (storageMode === "mysql") {
+      fetch(`/api/devs/${encodeURIComponent(currentUserHandle)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      }).catch(() => {});
+    }
   };
 
   const hasUpvoted = (game: Game) => game.upvotedBy.includes(actorId);
@@ -215,6 +286,14 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         };
       })
     );
+
+    if (storageMode === "mysql") {
+      fetch(`/api/games/${encodeURIComponent(gameId)}/upvote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorId }),
+      }).catch(() => {});
+    }
   };
 
   const addComment = (gameId: string, body: string): boolean => {
@@ -239,6 +318,15 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         g.id === gameId ? { ...g, comments: [newComment, ...g.comments] } : g
       )
     );
+
+    if (storageMode === "mysql") {
+      fetch(`/api/games/${encodeURIComponent(gameId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newComment),
+      }).catch(() => {});
+    }
+
     return true;
   };
 
@@ -282,6 +370,15 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     };
 
     setGames((prev) => [newGame, ...prev]);
+
+    if (storageMode === "mysql") {
+      fetch("/api/games", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newGame),
+      }).catch(() => {});
+    }
+
     return newGame;
   };
 
@@ -302,6 +399,14 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
           : d
       )
     );
+
+    if (storageMode === "mysql") {
+      fetch(`/api/devs/${encodeURIComponent(handle)}/follow`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ followerHandle: actorId }),
+      }).catch(() => {});
+    }
   };
 
   const getDeveloper = (handle: string) =>
@@ -326,6 +431,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         currentUser,
         followedHandles,
         hydrated,
+        storageMode,
         authModalOpen,
         openAuthModal,
         closeAuthModal,
