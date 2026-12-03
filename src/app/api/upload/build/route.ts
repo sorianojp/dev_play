@@ -5,7 +5,12 @@ import fs from "fs/promises";
 import AdmZip from "adm-zip";
 import { getSessionHandle } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
-import { ensureUploadsDir } from "@/lib/uploads";
+import {
+  ensureUploadsDir,
+  getMimeType,
+  isSpacesConfigured,
+  uploadObjectToSpaces,
+} from "@/lib/uploads";
 
 const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 50MB
 const MAX_FILES = 600;
@@ -72,7 +77,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Find index.html (prefer root-level, else shallowest nested)
     const indexCandidates = validEntries
       .filter((e) => path.posix.basename(e.entryName).toLowerCase() === "index.html")
       .sort((a, b) => a.entryName.split("/").length - b.entryName.split("/").length);
@@ -85,32 +89,66 @@ export async function POST(request: NextRequest) {
     }
 
     const buildId = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
-    const buildDir = await ensureUploadsDir("builds", buildId);
-
-    for (const entry of validEntries) {
-      const normalized = path.posix
-        .normalize(entry.entryName.replace(/\\/g, "/"))
-        .replace(/^(\.\.\/)+/, "")
-        .replace(/^\/+/, "");
-
-      if (!normalized || normalized.includes("..")) continue;
-
-      const destPath = path.resolve(buildDir, normalized);
-      if (!destPath.startsWith(buildDir + path.sep)) continue;
-
-      await fs.mkdir(path.dirname(destPath), { recursive: true });
-      await fs.writeFile(destPath, entry.getData());
-    }
-
     const bestIndex = path.posix
       .normalize(indexCandidates[0].entryName.replace(/\\/g, "/"))
       .replace(/^(\.\.\/)+/, "")
       .replace(/^\/+/, "");
 
+    const normalizedFiles = validEntries
+      .map((entry) => {
+        const normalized = path.posix
+          .normalize(entry.entryName.replace(/\\/g, "/"))
+          .replace(/^(\.\.\/)+/, "")
+          .replace(/^\/+/, "");
+        if (!normalized || normalized.includes("..")) return null;
+        return { normalized, data: entry.getData() };
+      })
+      .filter((item): item is { normalized: string; data: Buffer } => item !== null);
+
+    if (isSpacesConfigured()) {
+      let indexPublicUrl = "";
+      const batchSize = 10;
+      for (let i = 0; i < normalizedFiles.length; i += batchSize) {
+        const batch = normalizedFiles.slice(i, i + batchSize);
+        const urls = await Promise.all(
+          batch.map((item) =>
+            uploadObjectToSpaces(
+              `builds/${buildId}/${item.normalized}`,
+              item.data,
+              getMimeType(item.normalized)
+            )
+          )
+        );
+        batch.forEach((item, idx) => {
+          if (item.normalized === bestIndex) {
+            indexPublicUrl = urls[idx];
+          }
+        });
+      }
+
+      return NextResponse.json(
+        {
+          embedUrl: indexPublicUrl,
+          filesExtracted: normalizedFiles.length,
+          storage: "spaces",
+        },
+        { status: 201 }
+      );
+    }
+
+    const buildDir = await ensureUploadsDir("builds", buildId);
+    for (const item of normalizedFiles) {
+      const destPath = path.resolve(buildDir, item.normalized);
+      if (!destPath.startsWith(buildDir + path.sep)) continue;
+      await fs.mkdir(path.dirname(destPath), { recursive: true });
+      await fs.writeFile(destPath, item.data);
+    }
+
     return NextResponse.json(
       {
         embedUrl: `/uploads/builds/${buildId}/${bestIndex}`,
-        filesExtracted: validEntries.length,
+        filesExtracted: normalizedFiles.length,
+        storage: "local",
       },
       { status: 201 }
     );

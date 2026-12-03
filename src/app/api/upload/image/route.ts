@@ -4,7 +4,11 @@ import path from "path";
 import fs from "fs/promises";
 import { getSessionHandle } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
-import { ensureUploadsDir } from "@/lib/uploads";
+import {
+  ensureUploadsDir,
+  isSpacesConfigured,
+  uploadObjectToSpaces,
+} from "@/lib/uploads";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": ".png",
@@ -50,10 +54,23 @@ export async function POST(request: NextRequest) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const filename = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+
+    if (isSpacesConfigured()) {
+      const url = await uploadObjectToSpaces(
+        `images/${filename}`,
+        buffer,
+        file.type
+      );
+      return NextResponse.json({ url, storage: "spaces" }, { status: 201 });
+    }
+
     const dir = await ensureUploadsDir("images");
     await fs.writeFile(path.join(dir, filename), buffer);
 
-    return NextResponse.json({ url: `/uploads/images/${filename}` }, { status: 201 });
+    return NextResponse.json(
+      { url: `/uploads/images/${filename}`, storage: "local" },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("[POST /api/upload/image] Error:", err);
     return NextResponse.json(
