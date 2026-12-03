@@ -99,8 +99,8 @@ function slugify(text: string): string {
 }
 
 export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
-  const [games, setGames] = useState<Game[]>(SEED_GAMES);
-  const [developers, setDevelopers] = useState<Developer[]>(SEED_DEVELOPERS);
+  const [games, setGames] = useState<Game[]>([]);
+  const [developers, setDevelopers] = useState<Developer[]>([]);
   const [currentUserHandle, setCurrentUserHandle] = useState<string | null>(null);
   const [followedHandles, setFollowedHandles] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -113,12 +113,8 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     const data = await res.json();
     if (data?.mode === "mysql") {
       setStorageMode("mysql");
-      if (Array.isArray(data.developers) && data.developers.length > 0) {
-        setDevelopers(data.developers);
-      }
-      if (Array.isArray(data.games)) {
-        setGames(data.games);
-      }
+      setDevelopers(Array.isArray(data.developers) ? data.developers : []);
+      setGames(Array.isArray(data.games) ? data.games : []);
       setCurrentUserHandle(data.currentUserHandle ?? null);
       setFollowedHandles(Array.isArray(data.followedHandles) ? data.followedHandles : []);
     }
@@ -134,12 +130,8 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (data?.mode === "mysql") {
           setStorageMode("mysql");
-          if (Array.isArray(data.developers) && data.developers.length > 0) {
-            setDevelopers(data.developers);
-          }
-          if (Array.isArray(data.games)) {
-            setGames(data.games);
-          }
+          setDevelopers(Array.isArray(data.developers) ? data.developers : []);
+          setGames(Array.isArray(data.games) ? data.games : []);
           setCurrentUserHandle(data.currentUserHandle ?? null);
           setFollowedHandles(
             Array.isArray(data.followedHandles) ? data.followedHandles : []
@@ -154,9 +146,13 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
             const parsed = JSON.parse(raw) as Partial<PersistedState>;
             if (Array.isArray(parsed.games) && parsed.games.length > 0) {
               setGames(parsed.games);
+            } else {
+              setGames(SEED_GAMES);
             }
             if (Array.isArray(parsed.developers) && parsed.developers.length > 0) {
               setDevelopers(parsed.developers);
+            } else {
+              setDevelopers(SEED_DEVELOPERS);
             }
             if (parsed.currentUserHandle !== undefined) {
               setCurrentUserHandle(parsed.currentUserHandle);
@@ -167,15 +163,21 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
               setFollowedHandles(parsed.followedHandles);
             }
           } else {
+            setGames(SEED_GAMES);
+            setDevelopers(SEED_DEVELOPERS);
             setCurrentUserHandle("kaivector");
             setFollowedHandles(["mira_pixel"]);
           }
         } catch {
+          setGames(SEED_GAMES);
+          setDevelopers(SEED_DEVELOPERS);
           setCurrentUserHandle("kaivector");
         }
       })
       .catch(() => {
         if (!cancelled) {
+          setGames(SEED_GAMES);
+          setDevelopers(SEED_DEVELOPERS);
           setCurrentUserHandle("kaivector");
         }
       })

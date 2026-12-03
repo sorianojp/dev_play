@@ -368,20 +368,25 @@ export default function HomePage() {
             ) : (
               <div className="flex flex-col items-center justify-center rounded-3xl bg-[var(--bg-elevated)] px-6 py-16 text-center">
                 <p className="text-base font-bold text-[var(--text)]">
-                  No games match those filters yet.
+                  {games.length === 0
+                    ? "No games showcased yet."
+                    : "No games match those filters yet."}
                 </p>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Try clearing your filters or be the first developer to submit
-                  one.
+                  {games.length === 0
+                    ? "Create a developer account and be the first to publish a game on DevPlay."
+                    : "Try clearing your filters or be the first developer to submit one."}
                 </p>
                 <div className="mt-5 flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="rounded-2xl bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:opacity-90"
-                  >
-                    Reset filters
-                  </button>
+                  {hasFilters && (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="rounded-2xl bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:opacity-90"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                   <Link
                     href="/submit"
                     className="rounded-2xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-strong)]"

@@ -1,5 +1,4 @@
 import mysql, { Pool, RowDataPacket } from "mysql2/promise";
-import { SEED_DEVELOPERS, SEED_GAMES } from "@/data/seed";
 import { Developer, Game, GameComment, Genre, Platform, ReleaseStatus } from "@/types/playforge";
 
 declare global {
@@ -153,95 +152,6 @@ async function initSchemaAndSeed(): Promise<void> {
       CONSTRAINT fk_sessions_dev FOREIGN KEY (handle) REFERENCES developers(handle) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
-
-  const [countRows] = await pool.query<RowDataPacket[]>(
-    "SELECT COUNT(*) AS total FROM developers"
-  );
-  const totalDevs = Number(countRows[0]?.total ?? 0);
-
-  if (totalDevs === 0) {
-    for (const dev of SEED_DEVELOPERS) {
-      await pool.execute(
-        `INSERT IGNORE INTO developers
-          (handle, name, tagline, bio, avatar_color, avatar_initials, location, website, github, itch_url, badges_json, followers, joined_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          dev.handle,
-          dev.name,
-          dev.tagline,
-          dev.bio,
-          dev.avatarColor,
-          dev.avatarInitials,
-          dev.location,
-          dev.website ?? null,
-          dev.github ?? null,
-          dev.itchUrl ?? null,
-          JSON.stringify(dev.badges),
-          dev.followers,
-          dev.joinedAt,
-        ]
-      );
-    }
-
-    for (const game of SEED_GAMES) {
-      await pool.execute(
-        `INSERT IGNORE INTO games
-          (id, slug, title, tagline, description, dev_handle, genre, tags_json, platforms_json, status, engine, version, cover_url, screenshots_json, embed_url, store_url, repo_url, upvotes, featured, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          game.id,
-          game.slug,
-          game.title,
-          game.tagline,
-          game.description,
-          game.devHandle,
-          game.genre,
-          JSON.stringify(game.tags),
-          JSON.stringify(game.platforms),
-          game.status,
-          game.engine,
-          game.version,
-          game.coverUrl,
-          JSON.stringify(game.screenshots),
-          game.embedUrl ?? null,
-          game.storeUrl ?? null,
-          game.repoUrl ?? null,
-          game.upvotes,
-          game.featured ? 1 : 0,
-          game.createdAt,
-        ]
-      );
-
-      for (const actorId of game.upvotedBy) {
-        await pool.execute(
-          "INSERT IGNORE INTO game_upvotes (game_id, actor_id) VALUES (?, ?)",
-          [game.id, actorId]
-        );
-      }
-
-      for (const c of game.comments) {
-        await pool.execute(
-          `INSERT IGNORE INTO game_comments
-            (id, game_id, author_handle, author_name, author_avatar_color, body, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [
-            c.id,
-            game.id,
-            c.authorHandle,
-            c.authorName,
-            c.authorAvatarColor,
-            c.body,
-            c.createdAt,
-          ]
-        );
-      }
-    }
-
-    await pool.execute(
-      "INSERT IGNORE INTO developer_follows (follower_handle, target_handle) VALUES (?, ?)",
-      ["kaivector", "mira_pixel"]
-    );
-  }
 }
 
 export async function ensureDatabaseReady(): Promise<void> {
