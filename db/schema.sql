@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS games (
   store_url VARCHAR(500) NULL,
   repo_url VARCHAR(500) NULL,
   upvotes INT NOT NULL DEFAULT 0,
+  plays INT NOT NULL DEFAULT 0,
   featured TINYINT(1) NOT NULL DEFAULT 0,
   created_at VARCHAR(40) NOT NULL,
   CONSTRAINT fk_games_dev FOREIGN KEY (dev_handle) REFERENCES developers(handle) ON DELETE CASCADE

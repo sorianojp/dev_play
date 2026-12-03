@@ -69,6 +69,7 @@ interface PlayForgeContextValue {
     >
   ) => void;
   toggleUpvote: (gameId: string) => void;
+  recordPlay: (gameId: string) => void;
   hasUpvoted: (game: Game) => boolean;
   addComment: (gameId: string, body: string) => boolean;
   submitGame: (input: NewGameInput) => Game | null;
@@ -364,6 +365,19 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const recordPlay = (gameId: string) => {
+    setGames((prev) =>
+      prev.map((g) =>
+        g.id === gameId ? { ...g, plays: (g.plays ?? 0) + 1 } : g
+      )
+    );
+    if (storageMode === "mysql") {
+      fetch(`/api/games/${encodeURIComponent(gameId)}/play`, {
+        method: "POST",
+      }).catch(() => {});
+    }
+  };
+
   const addComment = (gameId: string, body: string): boolean => {
     const trimmed = body.trim();
     if (!trimmed) return false;
@@ -591,6 +605,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         signOut,
         updateCurrentProfile,
         toggleUpvote,
+        recordPlay,
         hasUpvoted,
         addComment,
         submitGame,

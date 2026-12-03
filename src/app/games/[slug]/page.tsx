@@ -39,6 +39,7 @@ export default function GameDetailPage() {
     getGameBySlug,
     getDeveloper,
     toggleUpvote,
+    recordPlay,
     hasUpvoted,
     addComment,
     deleteGame,
@@ -221,7 +222,10 @@ export default function GameDetailPage() {
                       <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-t from-[#0b0f14]/85 via-[#0b0f14]/45 to-[#0b0f14]/30 p-6 text-center">
                         <button
                           type="button"
-                          onClick={() => setEmbedStarted(true)}
+                          onClick={() => {
+                            setEmbedStarted(true);
+                            recordPlay(game.id);
+                          }}
                           className="inline-flex items-center gap-2.5 rounded-2xl bg-[var(--accent)] px-7 py-4 text-base font-semibold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[var(--accent-strong)]"
                         >
                           <Play className="h-5 w-5 fill-current" />
@@ -556,6 +560,12 @@ export default function GameDetailPage() {
               <div className="flex justify-between gap-4">
                 <dt className="text-[var(--text-subtle)]">Status</dt>
                 <dd className="font-medium text-[var(--text)]">{game.status}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[var(--text-subtle)]">Browser Plays</dt>
+                <dd className="font-mono font-medium text-[var(--text)]">
+                  {(game.plays ?? 0).toLocaleString()}
+                </dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-[var(--text-subtle)]">Published</dt>

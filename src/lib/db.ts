@@ -152,6 +152,17 @@ async function initSchemaAndSeed(): Promise<void> {
       CONSTRAINT fk_sessions_dev FOREIGN KEY (handle) REFERENCES developers(handle) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  // Safe migration: add plays column if missing on existing tables
+  const [playsCol] = await pool.query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'games' AND COLUMN_NAME = 'plays'`
+  );
+  if (playsCol.length === 0) {
+    await pool.query(
+      "ALTER TABLE games ADD COLUMN plays INT NOT NULL DEFAULT 0 AFTER upvotes"
+    );
+  }
 }
 
 export async function ensureDatabaseReady(): Promise<void> {
@@ -241,6 +252,7 @@ export async function fetchAllData(actorHandle?: string | null): Promise<{
     storeUrl: row.store_url ?? undefined,
     repoUrl: row.repo_url ?? undefined,
     upvotes: Number(row.upvotes ?? 0),
+    plays: Number(row.plays ?? 0),
     upvotedBy: upvotesByGame.get(row.id) ?? [],
     comments: commentsByGame.get(row.id) ?? [],
     createdAt: row.created_at,

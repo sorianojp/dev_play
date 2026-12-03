@@ -69,6 +69,7 @@ export interface Game {
   storeUrl?: string;
   repoUrl?: string;
   upvotes: number;
+  plays?: number;
   upvotedBy: string[];
   comments: GameComment[];
   createdAt: string;

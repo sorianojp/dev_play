@@ -9,6 +9,9 @@ import {
   ArrowLeft,
   Check,
   Rocket,
+  FileArchive,
+  Images,
+  X,
 } from "lucide-react";
 import { usePlayForge } from "@/context/PlayForgeContext";
 import {
@@ -29,6 +32,17 @@ const PRESET_COVERS = [
   { label: "Dark Fantasy", url: "/covers/ashen-crown.svg" },
 ];
 
+async function uploadImageFile(file: File): Promise<string> {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await fetch("/api/upload/image", { method: "POST", body: fd });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error ?? "Image upload failed.");
+  }
+  return String(data.url);
+}
+
 export default function SubmitGamePage() {
   const router = useRouter();
   const { currentUser, openAuthModal, submitGame } = usePlayForge();
@@ -43,9 +57,14 @@ export default function SubmitGamePage() {
   const [version, setVersion] = useState("v0.1.0");
   const [tagsInput, setTagsInput] = useState("indie, prototype, html5");
   const [coverUrl, setCoverUrl] = useState(PRESET_COVERS[0].url);
+  const [screenshots, setScreenshots] = useState<string[]>([]);
   const [embedUrl, setEmbedUrl] = useState("");
   const [storeUrl, setStoreUrl] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingShots, setUploadingShots] = useState(false);
+  const [uploadingBuild, setUploadingBuild] = useState(false);
+  const [buildNotice, setBuildNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const togglePlatform = (p: Platform) => {
@@ -54,21 +73,77 @@ export default function SubmitGamePage() {
     );
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setError("Please choose an image smaller than 2MB for local storage.");
-      return;
+    setError(null);
+    setUploadingCover(true);
+    try {
+      const url = await uploadImageFile(file);
+      setCoverUrl(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload cover.");
+    } finally {
+      setUploadingCover(false);
+      e.target.value = "";
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setCoverUrl(reader.result);
-        setError(null);
+  };
+
+  const handleScreenshotsUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files ?? []).slice(
+      0,
+      Math.max(0, 5 - screenshots.length)
+    );
+    if (files.length === 0) return;
+    setError(null);
+    setUploadingShots(true);
+    try {
+      const uploaded: string[] = [];
+      for (const f of files) {
+        uploaded.push(await uploadImageFile(f));
       }
-    };
-    reader.readAsDataURL(file);
+      setScreenshots((prev) => [...prev, ...uploaded].slice(0, 5));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not upload screenshots."
+      );
+    } finally {
+      setUploadingShots(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleBuildUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setBuildNotice(null);
+    setUploadingBuild(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload/build", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "HTML5 build upload failed.");
+      }
+      setEmbedUrl(String(data.embedUrl));
+      if (!platforms.includes("Web")) {
+        setPlatforms((prev) => ["Web", ...prev]);
+      }
+      setBuildNotice(
+        `Unpacked ${data.filesExtracted} files — ready to play in browser!`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not upload HTML5 build."
+      );
+    } finally {
+      setUploadingBuild(false);
+      e.target.value = "";
+    }
   };
 
   const parsedTags = tagsInput
@@ -94,6 +169,8 @@ export default function SubmitGamePage() {
       return;
     }
 
+    const allShots = [coverUrl, ...screenshots.filter((s) => s !== coverUrl)];
+
     const created = submitGame({
       title,
       tagline,
@@ -105,7 +182,7 @@ export default function SubmitGamePage() {
       version,
       tags: parsedTags,
       coverUrl,
-      screenshots: [coverUrl],
+      screenshots: allShots,
       embedUrl: embedUrl.trim() || undefined,
       storeUrl: storeUrl.trim() || undefined,
       repoUrl: repoUrl.trim() || undefined,
@@ -331,17 +408,46 @@ export default function SubmitGamePage() {
             )}
           </div>
 
-          {/* Playable Embed & External Links */}
+          {/* Playable HTML5 ZIP Upload & Embed Links */}
           <div className="space-y-4 border-t border-[var(--border)] pt-6">
             <h2 className="inline-flex items-center gap-2 text-sm font-extrabold text-[var(--text)]">
               <Play className="h-4 w-4 text-[var(--accent)]" />
-              Playable Embed &amp; Links
+              Playable Browser Build &amp; Links
             </h2>
+
+            <div className="rounded-2xl bg-[var(--bg)] p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <div className="text-xs font-bold text-[var(--text)]">
+                    Upload HTML5 / WebGL Build (.zip)
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Max 50MB · Include an <code className="font-mono">index.html</code> (Godot, Unity WebGL, Phaser, or Canvas export).
+                  </p>
+                </div>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-85">
+                  <FileArchive className="h-4 w-4" />
+                  {uploadingBuild ? "Unpacking ZIP..." : "Upload .zip Build"}
+                  <input
+                    type="file"
+                    accept=".zip,application/zip"
+                    disabled={uploadingBuild}
+                    onChange={handleBuildUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              {buildNotice && (
+                <p className="mt-2.5 text-xs font-semibold text-[var(--success)]">
+                  ✓ {buildNotice}
+                </p>
+              )}
+            </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <label className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Playable In-Browser Embed URL (HTML5 / WebGL / itch.io)
+                  Or Paste Playable Embed URL
                 </label>
                 <button
                   type="button"
@@ -355,7 +461,7 @@ export default function SubmitGamePage() {
                 type="text"
                 value={embedUrl}
                 onChange={(e) => setEmbedUrl(e.target.value)}
-                placeholder="https://itch.io/embed-upload/... or /play/neon-drift"
+                placeholder="https://itch.io/embed-upload/... or uploaded build path"
                 className={`${fieldClass} font-mono`}
               />
             </div>
@@ -389,14 +495,14 @@ export default function SubmitGamePage() {
           </div>
         </div>
 
-        {/* Right: Cover Art Picker & Live Card Preview */}
+        {/* Right: Cover Art, Screenshots & Publish */}
         <div className="space-y-6 lg:col-span-4">
           <div className="rounded-3xl bg-[var(--bg-elevated)] p-6">
             <h2 className="text-base font-extrabold text-[var(--text)]">
               Cover Artwork
             </h2>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Upload an image, paste a URL, or pick a starter theme.
+              Upload an image (up to 5MB), paste a URL, or pick a starter theme.
             </p>
 
             <div className="mt-4 overflow-hidden rounded-2xl bg-[var(--bg)]">
@@ -420,11 +526,14 @@ export default function SubmitGamePage() {
             <div className="mt-4">
               <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--bg-muted)] px-3 py-2.5 text-xs font-semibold text-[var(--text)] transition hover:opacity-85">
                 <Upload className="h-4 w-4 text-[var(--accent)]" />
-                Upload Cover Image (PNG/JPG/WebP)
+                {uploadingCover
+                  ? "Uploading cover..."
+                  : "Upload Cover Image (PNG/JPG/WebP)"}
                 <input
                   type="file"
-                  accept="image/*"
-                  onChange={handleFileUpload}
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={uploadingCover}
+                  onChange={handleCoverUpload}
                   className="hidden"
                 />
               </label>
@@ -463,9 +572,67 @@ export default function SubmitGamePage() {
             </div>
           </div>
 
+          {/* Multi-Screenshot Uploader */}
+          <div className="rounded-3xl bg-[var(--bg-elevated)] p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-[var(--text)]">
+                <Images className="h-4 w-4 text-[var(--accent)]" />
+                Screenshots ({screenshots.length}/5)
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Add gameplay screenshots for your game&apos;s gallery.
+            </p>
+
+            {screenshots.length > 0 && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {screenshots.map((src, idx) => (
+                  <div
+                    key={`${src}-${idx}`}
+                    className="group relative aspect-video overflow-hidden rounded-xl bg-[var(--bg)]"
+                  >
+                    <img
+                      src={src}
+                      alt={`Screenshot ${idx + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setScreenshots((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      aria-label="Remove screenshot"
+                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white opacity-90 hover:bg-black"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {screenshots.length < 5 && (
+              <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--bg-muted)] px-3 py-2.5 text-xs font-semibold text-[var(--text)] transition hover:opacity-85">
+                <Upload className="h-4 w-4 text-[var(--accent)]" />
+                {uploadingShots
+                  ? "Uploading screenshots..."
+                  : "Add Screenshots (up to 5)"}
+                <input
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={uploadingShots}
+                  onChange={handleScreenshotsUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
+          </div>
+
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-4 text-base font-semibold text-white transition hover:-translate-y-0.5 hover:bg-[var(--accent-strong)] active:scale-[0.98]"
+            disabled={uploadingCover || uploadingShots || uploadingBuild}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-4 text-base font-semibold text-white transition hover:-translate-y-0.5 hover:bg-[var(--accent-strong)] active:scale-[0.98] disabled:opacity-50"
           >
             <Rocket className="h-5 w-5" />
             Publish to DevPlay
