@@ -18,9 +18,18 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://devplay.mycampus.ph"),
   title: "DevPlay — Indie Game Showcase & Playable Hub",
   description:
     "Discover, play, upvote, and showcase indie games built by developers around the world.",
+  openGraph: {
+    siteName: "DevPlay",
+    title: "DevPlay — Indie Game Showcase & Playable Hub",
+    description:
+      "Discover, play, upvote, and showcase indie games built by developers around the world.",
+    url: "https://devplay.mycampus.ph",
+    type: "website",
+  },
 };
 
 export default function RootLayout({

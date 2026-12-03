@@ -6,6 +6,7 @@ set -euo pipefail
 
 APP_DIR="/var/www/devplay"
 APP_PORT="3005"
+DOMAIN="devplay.mycampus.ph"
 
 echo "==> Installing Node.js 22 (if missing)..."
 if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -d. -f1 | tr -d v)" -lt 22 ]; then
@@ -13,9 +14,9 @@ if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -d. -f1 | tr -d v)" -
   apt-get install -y nodejs
 fi
 
-echo "==> Installing nginx & rsync (if missing)..."
+echo "==> Installing nginx, rsync, and certbot (if missing)..."
 apt-get update -y
-apt-get install -y nginx rsync
+apt-get install -y nginx rsync certbot python3-certbot-nginx
 
 echo "==> Creating app directory ${APP_DIR}..."
 mkdir -p "${APP_DIR}"
@@ -44,11 +45,11 @@ EOF
 systemctl daemon-reload
 systemctl enable devplay
 
-echo "==> Configuring Nginx reverse proxy..."
+echo "==> Configuring Nginx reverse proxy for ${DOMAIN}..."
 cat <<EOF >/etc/nginx/sites-available/devplay
 server {
     listen 80;
-    server_name 104.248.154.168 _;
+    server_name ${DOMAIN} 104.248.154.168;
 
     client_max_body_size 10M;
 
@@ -71,8 +72,11 @@ rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl reload nginx
 
+echo "==> Requesting Let's Encrypt HTTPS certificate for ${DOMAIN}..."
+certbot --nginx -d "${DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email --redirect || echo "Certbot skipped/failed (check DNS propagation and re-run certbot --nginx -d ${DOMAIN})"
+
 echo ""
 echo "Setup complete! Next steps:"
 echo "1. Add your droplet SSH private key as GitHub secret DROPLET_SSH_KEY in sorianojp/dev_play."
 echo "2. Push to main (or trigger the 'Deploy DevPlay to Droplet' workflow in GitHub Actions)."
-echo "3. Visit http://104.248.154.168"
+echo "3. Visit https://${DOMAIN}"

@@ -19,7 +19,11 @@ export default function PrivacyPage() {
         </h1>
         <p className="mt-3 text-sm text-[var(--text-muted)]">
           Last updated: December 3, 2026 · Applies to{" "}
-          <strong className="text-[var(--text)]">DevPlay</strong>
+          <strong className="text-[var(--text)]">DevPlay</strong> (
+          <code className="rounded-md bg-[var(--bg-muted)] px-1.5 py-0.5 text-xs text-[var(--text)]">
+            devplay.mycampus.ph
+          </code>
+          )
         </p>
       </div>
 
