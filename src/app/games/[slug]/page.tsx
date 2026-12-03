@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowBigUp,
@@ -18,6 +18,8 @@ import {
   UserPlus,
   UserCheck,
   Images,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { usePlayForge } from "@/context/PlayForgeContext";
 
@@ -32,12 +34,14 @@ function formatUtcDate(iso: string) {
 
 export default function GameDetailPage() {
   const params = useParams<{ slug: string }>();
+  const router = useRouter();
   const {
     getGameBySlug,
     getDeveloper,
     toggleUpvote,
     hasUpvoted,
     addComment,
+    deleteGame,
     currentUser,
     openAuthModal,
     followedHandles,
@@ -50,6 +54,8 @@ export default function GameDetailPage() {
   const [viewMode, setViewMode] = useState<"embed" | "gallery">("embed");
   const [iframeKey, setIframeKey] = useState(0);
   const [commentBody, setCommentBody] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const iframeWrapRef = useRef<HTMLDivElement>(null);
 
   if (!game) {
@@ -74,7 +80,17 @@ export default function GameDetailPage() {
 
   const dev = getDeveloper(game.devHandle);
   const upvoted = hasUpvoted(game);
+  const isOwner = currentUser?.handle === game.devHandle;
   const isFollowing = dev ? followedHandles.includes(dev.handle) : false;
+
+  const handleDeleteGame = async () => {
+    setDeleting(true);
+    const res = await deleteGame(game.id);
+    setDeleting(false);
+    if (res.ok) {
+      router.push(`/devs/${game.devHandle}`);
+    }
+  };
   const hasEmbed = Boolean(game.embedUrl);
   const showEmbedStage = hasEmbed && viewMode === "embed";
   const galleryImages =
@@ -106,34 +122,76 @@ export default function GameDetailPage() {
           Back to Showcase
         </Link>
 
-        {hasEmbed && (
-          <div className="inline-flex rounded-2xl bg-[var(--bg-muted)] p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setViewMode("embed")}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 transition ${
-                viewMode === "embed"
-                  ? "bg-[var(--bg-elevated)] text-[var(--text)] shadow-xs"
-                  : "text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              Playable Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("gallery")}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 transition ${
-                viewMode === "gallery"
-                  ? "bg-[var(--bg-elevated)] text-[var(--text)] shadow-xs"
-                  : "text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Images className="h-3.5 w-3.5" />
-              Gallery ({galleryImages.length})
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isOwner && (
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/games/${game.slug}/edit`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-elevated)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text)] transition hover:bg-[var(--bg-muted)]"
+              >
+                <Pencil className="h-3.5 w-3.5 text-[var(--accent)]" />
+                Edit Game
+              </Link>
+              {confirmDelete ? (
+                <div className="flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-2.5 py-1">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleDeleteGame}
+                    className="rounded-full bg-[var(--danger)] px-2.5 py-0.5 text-xs font-semibold text-white"
+                  >
+                    {deleting ? "Deleting..." : "Confirm Delete"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--text)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--danger)] transition hover:opacity-85"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              )}
+            </div>
+          )}
+
+          {hasEmbed && (
+            <div className="inline-flex rounded-2xl bg-[var(--bg-muted)] p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setViewMode("embed")}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 transition ${
+                  viewMode === "embed"
+                    ? "bg-[var(--bg-elevated)] text-[var(--text)] shadow-xs"
+                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                Playable Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("gallery")}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 transition ${
+                  viewMode === "gallery"
+                    ? "bg-[var(--bg-elevated)] text-[var(--text)] shadow-xs"
+                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                <Images className="h-3.5 w-3.5" />
+                Gallery ({galleryImages.length})
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">

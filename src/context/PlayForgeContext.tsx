@@ -72,6 +72,11 @@ interface PlayForgeContextValue {
   hasUpvoted: (game: Game) => boolean;
   addComment: (gameId: string, body: string) => boolean;
   submitGame: (input: NewGameInput) => Game | null;
+  updateGame: (
+    gameId: string,
+    input: NewGameInput
+  ) => Promise<{ ok: boolean; error?: string }>;
+  deleteGame: (gameId: string) => Promise<{ ok: boolean; error?: string }>;
   toggleFollowDev: (handle: string) => void;
   getDeveloper: (handle: string) => Developer | undefined;
   getGameBySlug: (slug: string) => Game | undefined;
@@ -445,6 +450,83 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     return newGame;
   };
 
+  const updateGame = async (
+    gameId: string,
+    input: NewGameInput
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const existing = games.find((g) => g.id === gameId);
+    if (!existing || !currentUser || existing.devHandle !== currentUser.handle) {
+      return { ok: false, error: "You can only edit your own games." };
+    }
+
+    const updatedFields = {
+      title: input.title.trim(),
+      tagline: input.tagline.trim(),
+      description: input.description.trim(),
+      genre: input.genre,
+      tags: input.tags,
+      platforms: input.platforms,
+      status: input.status,
+      engine: input.engine.trim() || "Custom",
+      version: input.version.trim() || "v0.1.0",
+      coverUrl: input.coverUrl.trim() || "/covers/neon-drift.svg",
+      screenshots:
+        input.screenshots.length > 0
+          ? input.screenshots
+          : [input.coverUrl.trim() || "/covers/neon-drift.svg"],
+      embedUrl: input.embedUrl?.trim() || undefined,
+      storeUrl: input.storeUrl?.trim() || undefined,
+      repoUrl: input.repoUrl?.trim() || undefined,
+    };
+
+    if (storageMode === "mysql") {
+      try {
+        const res = await fetch(`/api/games/${encodeURIComponent(gameId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(updatedFields),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error ?? "Failed to update game." };
+        }
+      } catch {
+        return { ok: false, error: "Network error. Please try again." };
+      }
+    }
+
+    setGames((prev) =>
+      prev.map((g) => (g.id === gameId ? { ...g, ...updatedFields } : g))
+    );
+    return { ok: true };
+  };
+
+  const deleteGame = async (
+    gameId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const existing = games.find((g) => g.id === gameId);
+    if (!existing || !currentUser || existing.devHandle !== currentUser.handle) {
+      return { ok: false, error: "You can only delete your own games." };
+    }
+
+    if (storageMode === "mysql") {
+      try {
+        const res = await fetch(`/api/games/${encodeURIComponent(gameId)}`, {
+          method: "DELETE",
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error ?? "Failed to delete game." };
+        }
+      } catch {
+        return { ok: false, error: "Network error. Please try again." };
+      }
+    }
+
+    setGames((prev) => prev.filter((g) => g.id !== gameId));
+    return { ok: true };
+  };
+
   const toggleFollowDev = (handle: string) => {
     if (storageMode === "mysql" && !currentUser) {
       setAuthModalOpen(true);
@@ -512,6 +594,8 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         hasUpvoted,
         addComment,
         submitGame,
+        updateGame,
+        deleteGame,
         toggleFollowDev,
         getDeveloper,
         getGameBySlug,
