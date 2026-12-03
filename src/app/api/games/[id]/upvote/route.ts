@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RowDataPacket } from "mysql2/promise";
 import { ensureDatabaseReady, getPool, isDatabaseConfigured } from "@/lib/db";
+import { getSessionHandle } from "@/lib/auth";
 
 export async function POST(
   request: NextRequest,
@@ -14,7 +15,9 @@ export async function POST(
     await ensureDatabaseReady();
     const pool = getPool();
     const { id: gameId } = await context.params;
-    const { actorId } = (await request.json()) as { actorId?: string };
+    const sessionHandle = await getSessionHandle();
+    const body = (await request.json()) as { actorId?: string };
+    const actorId = sessionHandle ?? body.actorId;
 
     if (!actorId) {
       return NextResponse.json({ error: "actorId is required." }, { status: 400 });

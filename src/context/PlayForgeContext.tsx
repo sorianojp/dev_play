@@ -31,6 +31,8 @@ export interface NewGameInput {
 }
 
 export interface NewDeveloperInput {
+  email?: string;
+  password?: string;
   handle: string;
   name: string;
   tagline: string;
@@ -52,8 +54,12 @@ interface PlayForgeContextValue {
   openAuthModal: () => void;
   closeAuthModal: () => void;
   signInAs: (handle: string) => void;
-  signUp: (input: NewDeveloperInput) => { ok: boolean; error?: string };
-  signOut: () => void;
+  loginWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signUp: (input: NewDeveloperInput) => Promise<{ ok: boolean; error?: string }>;
+  signOut: () => Promise<void>;
   updateCurrentProfile: (
     patch: Partial<
       Pick<
@@ -95,43 +101,38 @@ function slugify(text: string): string {
 export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
   const [games, setGames] = useState<Game[]>(SEED_GAMES);
   const [developers, setDevelopers] = useState<Developer[]>(SEED_DEVELOPERS);
-  const [currentUserHandle, setCurrentUserHandle] = useState<string | null>("kaivector");
-  const [followedHandles, setFollowedHandles] = useState<string[]>(["mira_pixel"]);
+  const [currentUserHandle, setCurrentUserHandle] = useState<string | null>(null);
+  const [followedHandles, setFollowedHandles] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [storageMode, setStorageMode] = useState<"local" | "mysql">("local");
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  useEffect(() => {
-    let activeHandle: string | null = "kaivector";
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedState>;
-        if (Array.isArray(parsed.games) && parsed.games.length > 0) {
-          setGames(parsed.games);
-        }
-        if (Array.isArray(parsed.developers) && parsed.developers.length > 0) {
-          setDevelopers(parsed.developers);
-        }
-        if (parsed.currentUserHandle !== undefined) {
-          activeHandle = parsed.currentUserHandle;
-          setCurrentUserHandle(parsed.currentUserHandle);
-        }
-        if (Array.isArray(parsed.followedHandles)) {
-          setFollowedHandles(parsed.followedHandles);
-        }
+  const loadBootstrap = async () => {
+    const res = await fetch("/api/bootstrap");
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.mode === "mysql") {
+      setStorageMode("mysql");
+      if (Array.isArray(data.developers) && data.developers.length > 0) {
+        setDevelopers(data.developers);
       }
-    } catch {
-      // Ignore malformed local storage
+      if (Array.isArray(data.games)) {
+        setGames(data.games);
+      }
+      setCurrentUserHandle(data.currentUserHandle ?? null);
+      setFollowedHandles(Array.isArray(data.followedHandles) ? data.followedHandles : []);
     }
+    return data;
+  };
 
+  useEffect(() => {
     let cancelled = false;
-    const query = activeHandle ? `?actor=${encodeURIComponent(activeHandle)}` : "";
-    fetch(`/api/bootstrap${query}`)
+
+    fetch("/api/bootstrap")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled || !data) return;
-        if (data.mode === "mysql") {
+        if (cancelled) return;
+        if (data?.mode === "mysql") {
           setStorageMode("mysql");
           if (Array.isArray(data.developers) && data.developers.length > 0) {
             setDevelopers(data.developers);
@@ -139,13 +140,44 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
           if (Array.isArray(data.games)) {
             setGames(data.games);
           }
-          if (Array.isArray(data.followedHandles)) {
-            setFollowedHandles(data.followedHandles);
+          setCurrentUserHandle(data.currentUserHandle ?? null);
+          setFollowedHandles(
+            Array.isArray(data.followedHandles) ? data.followedHandles : []
+          );
+          return;
+        }
+
+        // Local fallback mode when DATABASE_URL is not configured
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<PersistedState>;
+            if (Array.isArray(parsed.games) && parsed.games.length > 0) {
+              setGames(parsed.games);
+            }
+            if (Array.isArray(parsed.developers) && parsed.developers.length > 0) {
+              setDevelopers(parsed.developers);
+            }
+            if (parsed.currentUserHandle !== undefined) {
+              setCurrentUserHandle(parsed.currentUserHandle);
+            } else {
+              setCurrentUserHandle("kaivector");
+            }
+            if (Array.isArray(parsed.followedHandles)) {
+              setFollowedHandles(parsed.followedHandles);
+            }
+          } else {
+            setCurrentUserHandle("kaivector");
+            setFollowedHandles(["mira_pixel"]);
           }
+        } catch {
+          setCurrentUserHandle("kaivector");
         }
       })
       .catch(() => {
-        // Stay in local mode if offline
+        if (!cancelled) {
+          setCurrentUserHandle("kaivector");
+        }
       })
       .finally(() => {
         if (!cancelled) setHydrated(true);
@@ -157,7 +189,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || storageMode !== "local") return;
     try {
       const state: PersistedState = {
         games,
@@ -169,7 +201,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage quota errors
     }
-  }, [games, developers, currentUserHandle, followedHandles, hydrated]);
+  }, [games, developers, currentUserHandle, followedHandles, hydrated, storageMode]);
 
   const currentUser =
     developers.find((d) => d.handle === currentUserHandle) ?? null;
@@ -180,23 +212,57 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
   const closeAuthModal = () => setAuthModalOpen(false);
 
   const signInAs = (handle: string) => {
+    if (storageMode === "mysql") return;
     if (developers.some((d) => d.handle === handle)) {
       setCurrentUserHandle(handle);
       setAuthModalOpen(false);
-      if (storageMode === "mysql") {
-        fetch(`/api/bootstrap?actor=${encodeURIComponent(handle)}`)
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (data?.mode === "mysql" && Array.isArray(data.followedHandles)) {
-              setFollowedHandles(data.followedHandles);
-            }
-          })
-          .catch(() => {});
-      }
     }
   };
 
-  const signUp = (input: NewDeveloperInput): { ok: boolean; error?: string } => {
+  const loginWithEmail = async (
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error ?? "Invalid email or password." };
+      }
+      await loadBootstrap();
+      setAuthModalOpen(false);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Network error. Please try again." };
+    }
+  };
+
+  const signUp = async (
+    input: NewDeveloperInput
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (storageMode === "mysql") {
+      try {
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error ?? "Could not create account." };
+        }
+        await loadBootstrap();
+        setAuthModalOpen(false);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Network error. Please try again." };
+      }
+    }
+
     const cleanHandle = input.handle
       .toLowerCase()
       .replace(/^@/, "")
@@ -230,26 +296,21 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
       github: input.github?.trim() || undefined,
       itchUrl: input.itchUrl?.trim() || undefined,
       joinedAt: new Date().toISOString().slice(0, 10),
-      badges: ["New Creator"],
-      followers: 1,
+      badges: ["Creator"],
+      followers: 0,
     };
 
     setDevelopers((prev) => [newDev, ...prev]);
     setCurrentUserHandle(cleanHandle);
     setAuthModalOpen(false);
-
-    if (storageMode === "mysql") {
-      fetch("/api/devs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newDev),
-      }).catch(() => {});
-    }
-
     return { ok: true };
   };
 
-  const signOut = () => {
+  const signOut = async () => {
+    if (storageMode === "mysql") {
+      await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+      setFollowedHandles([]);
+    }
     setCurrentUserHandle(null);
   };
 
@@ -383,6 +444,11 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleFollowDev = (handle: string) => {
+    if (storageMode === "mysql" && !currentUser) {
+      setAuthModalOpen(true);
+      return;
+    }
+
     const isFollowing = followedHandles.includes(handle);
     setFollowedHandles((prev) =>
       isFollowing ? prev.filter((h) => h !== handle) : [...prev, handle]
@@ -404,7 +470,6 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
       fetch(`/api/devs/${encodeURIComponent(handle)}/follow`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ followerHandle: actorId }),
       }).catch(() => {});
     }
   };
@@ -416,6 +481,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
     games.find((g) => g.slug === slug);
 
   const resetDemoData = () => {
+    if (storageMode === "mysql") return;
     setGames(SEED_GAMES);
     setDevelopers(SEED_DEVELOPERS);
     setCurrentUserHandle("kaivector");
@@ -436,6 +502,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
         openAuthModal,
         closeAuthModal,
         signInAs,
+        loginWithEmail,
         signUp,
         signOut,
         updateCurrentProfile,

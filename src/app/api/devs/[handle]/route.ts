@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDatabaseReady, getPool, isDatabaseConfigured } from "@/lib/db";
+import { getSessionHandle } from "@/lib/auth";
 
 export async function PATCH(
   request: NextRequest,
@@ -10,9 +11,17 @@ export async function PATCH(
   }
 
   try {
+    const { handle } = await context.params;
+    const sessionHandle = await getSessionHandle();
+    if (!sessionHandle || sessionHandle !== handle) {
+      return NextResponse.json(
+        { error: "You can only edit your own profile." },
+        { status: 403 }
+      );
+    }
+
     await ensureDatabaseReady();
     const pool = getPool();
-    const { handle } = await context.params;
     const body = (await request.json()) as {
       name?: string;
       tagline?: string;

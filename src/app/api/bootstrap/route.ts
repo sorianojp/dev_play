@@ -1,16 +1,21 @@
-import { connection, NextRequest, NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { fetchAllData, isDatabaseConfigured } from "@/lib/db";
+import { getSessionHandle } from "@/lib/auth";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   await connection();
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ mode: "local" });
   }
 
   try {
-    const actor = request.nextUrl.searchParams.get("actor");
-    const data = await fetchAllData(actor);
-    return NextResponse.json({ mode: "mysql", ...data });
+    const sessionHandle = await getSessionHandle();
+    const data = await fetchAllData(sessionHandle);
+    return NextResponse.json({
+      mode: "mysql",
+      currentUserHandle: sessionHandle,
+      ...data,
+    });
   } catch (err) {
     console.error("[GET /api/bootstrap] MySQL error:", err);
     return NextResponse.json(

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RowDataPacket } from "mysql2/promise";
 import { ensureDatabaseReady, getPool, isDatabaseConfigured } from "@/lib/db";
+import { getSessionHandle } from "@/lib/auth";
 import { Game } from "@/types/playforge";
 
 export async function POST(request: NextRequest) {
@@ -9,11 +10,19 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const sessionHandle = await getSessionHandle();
+    if (!sessionHandle) {
+      return NextResponse.json(
+        { error: "Please sign in to submit a game." },
+        { status: 401 }
+      );
+    }
+
     await ensureDatabaseReady();
     const pool = getPool();
     const game = (await request.json()) as Game;
 
-    if (!game?.id || !game?.slug || !game?.title || !game?.devHandle) {
+    if (!game?.id || !game?.slug || !game?.title) {
       return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
     }
 
@@ -34,7 +43,7 @@ export async function POST(request: NextRequest) {
         game.title,
         game.tagline,
         game.description,
-        game.devHandle,
+        sessionHandle,
         game.genre,
         JSON.stringify(game.tags ?? []),
         JSON.stringify(game.platforms ?? []),
@@ -54,7 +63,7 @@ export async function POST(request: NextRequest) {
 
     await pool.execute(
       "INSERT IGNORE INTO game_upvotes (game_id, actor_id) VALUES (?, ?)",
-      [game.id, game.devHandle]
+      [game.id, sessionHandle]
     );
 
     return NextResponse.json({ ok: true, slug: finalSlug }, { status: 201 });

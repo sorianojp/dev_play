@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { RowDataPacket } from "mysql2/promise";
 import { ensureDatabaseReady, getPool, isDatabaseConfigured } from "@/lib/db";
+import { getSessionHandle } from "@/lib/auth";
 import { GameComment } from "@/types/playforge";
 
 export async function POST(
@@ -11,13 +13,30 @@ export async function POST(
   }
 
   try {
+    const sessionHandle = await getSessionHandle();
+    if (!sessionHandle) {
+      return NextResponse.json(
+        { error: "Please sign in to post a comment." },
+        { status: 401 }
+      );
+    }
+
     await ensureDatabaseReady();
     const pool = getPool();
     const { id: gameId } = await context.params;
     const comment = (await request.json()) as GameComment;
 
-    if (!comment?.id || !comment?.authorHandle || !comment?.body?.trim()) {
-      return NextResponse.json({ error: "Invalid comment payload." }, { status: 400 });
+    if (!comment?.id || !comment?.body?.trim()) {
+      return NextResponse.json({ error: "Comment cannot be empty." }, { status: 400 });
+    }
+
+    const [devRows] = await pool.execute<RowDataPacket[]>(
+      "SELECT name, avatar_color FROM developers WHERE handle = ? LIMIT 1",
+      [sessionHandle]
+    );
+    const dev = devRows[0];
+    if (!dev) {
+      return NextResponse.json({ error: "Developer not found." }, { status: 404 });
     }
 
     await pool.execute(
@@ -27,9 +46,9 @@ export async function POST(
       [
         comment.id,
         gameId,
-        comment.authorHandle,
-        comment.authorName,
-        comment.authorAvatarColor,
+        sessionHandle,
+        dev.name,
+        dev.avatar_color,
         comment.body.trim(),
         comment.createdAt,
       ]
