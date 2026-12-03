@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="crimsonSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b0509"/>
+      <stop offset="45%" stop-color="#2b0a14"/>
+      <stop offset="80%" stop-color="#5e1320"/>
+      <stop offset="100%" stop-color="#12060a"/>
+    </linearGradient>
+    <radialGradient id="eclipse" cx="50%" cy="50%" r="50%">
+      <stop offset="48%" stop-color="#090408"/>
+      <stop offset="56%" stop-color="#ff3b4e"/>
+      <stop offset="72%" stop-color="#ff7a33" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ff3b4e" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="ember" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#crimsonSky)"/>
+
+  <!-- Crimson Eclipse -->
+  <circle cx="640" cy="240" r="215" fill="url(#eclipse)"/>
+  <circle cx="640" cy="240" r="102" fill="#090408" stroke="#ff5c6c" stroke-width="5" filter="url(#ember)"/>
+
+  <!-- Jagged Mountain Ridges -->
+  <polygon points="0,720 0,470 220,360 410,490 640,390 880,480 1090,340 1280,460 1280,720" fill="#14070d"/>
+
+  <!-- Shattered Obsidian Spire -->
+  <g fill="#0c060a" stroke="#471824" stroke-width="2.5">
+    <polygon points="565,580 595,250 685,250 715,580"/>
+    <!-- Floating shattered crown fragments -->
+    <polygon points="598,215 640,125 682,215 640,235"/>
+    <polygon points="535,235 568,185 578,242"/>
+    <polygon points="745,235 712,185 702,242"/>
+  </g>
+  <!-- Glowing spire slit -->
+  <polygon points="635,285 645,285 648,470 632,470" fill="#ff4757" filter="url(#ember)"/>
+
+  <!-- Foreground Cliff -->
+  <path d="M0 600 Q340 530 640 590 Q940 535 1280 610 L1280 720 L0 720 Z" fill="#070306"/>
+
+  <!-- Lone Dark-Fantasy Knight -->
+  <g transform="translate(470, 495)">
+    <!-- Flowing tattered cloak -->
+    <path d="M-8,12 L-72,90 L22,95 L18,18 Z" fill="#180a10" stroke="#471a26" stroke-width="2"/>
+    <!-- Helmet & Horns -->
+    <circle cx="4" cy="0" r="16" fill="#0d060a" stroke="#7d2b3c" stroke-width="2"/>
+    <path d="M-10,-8 L-24,-28 L-4,-14" fill="#1c0d14"/>
+    <path d="M18,-8 L32,-28 L12,-14" fill="#1c0d14"/>
+    <!-- Greatsword planted in stone -->
+    <line x1="28" y1="-22" x2="28" y2="85" stroke="#c7b8bf" stroke-width="5"/>
+    <line x1="14" y1="-4" x2="42" y2="-4" stroke="#ff5c6c" stroke-width="4" filter="url(#ember)"/>
+  </g>
+
+  <!-- Swirling Embers & Arcane Runes -->
+  <g fill="#ff7043" filter="url(#ember)">
+    <circle cx="240" cy="480" r="4"/><circle cx="330" cy="390" r="3"/>
+    <circle cx="520" cy="350" r="3.5"/><circle cx="770" cy="365" r="4"/>
+    <circle cx="890" cy="440" r="3"/><circle cx="1010" cy="310" r="4.5"/>
+    <circle cx="410" cy="280" r="2.8"/><circle cx="830" cy="240" r="3.2"/>
+    <circle cx="640" cy="520" r="3.5"/><circle cx="180" cy="330" r="2.5"/>
+  </g>
+</svg>

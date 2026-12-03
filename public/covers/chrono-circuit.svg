@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="chamber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0d1c"/>
+      <stop offset="50%" stop-color="#131933"/>
+      <stop offset="100%" stop-color="#090c18"/>
+    </linearGradient>
+    <filter id="neon" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#chamber)"/>
+
+  <!-- Isometric Floor Diamond Grid -->
+  <g transform="translate(640, 390)">
+    <polygon points="0,-240 460,0 0,240 -460,0" fill="#10172e" stroke="#2a396b" stroke-width="3"/>
+    <!-- Inner grid lines -->
+    <g stroke="#1f2d59" stroke-width="2">
+      <line x1="-345" y1="-60" x2="115" y2="180"/>
+      <line x1="-230" y1="-120" x2="230" y2="120"/>
+      <line x1="-115" y1="-180" x2="345" y2="60"/>
+      <line x1="345" y1="-60" x2="-115" y2="180"/>
+      <line x1="230" y1="-120" x2="-230" y2="120"/>
+      <line x1="115" y1="-180" x2="-345" y2="60"/>
+    </g>
+
+    <!-- Glowing circuit pathways -->
+    <polyline points="-230,0 -115,-60 0,0 115,-60 230,0" fill="none" stroke="#10f5a8" stroke-width="5" filter="url(#neon)"/>
+    <polyline points="-115,60 0,120 115,60 230,0" fill="none" stroke="#a855f7" stroke-width="5" filter="url(#neon)"/>
+
+    <!-- Pressure Plates -->
+    <polygon points="-230,-22 -188,0 -230,22 -272,0" fill="#10f5a8" opacity="0.85" filter="url(#neon)"/>
+    <polygon points="-115,38 -73,60 -115,82 -157,60" fill="#a855f7" opacity="0.85" filter="url(#neon)"/>
+    <polygon points="230,-28 282,0 230,28 178,0" fill="#38bdf8" opacity="0.9" filter="url(#neon)"/>
+
+    <!-- Time-loop ring hologram -->
+    <ellipse cx="0" cy="-14" rx="135" ry="68" fill="none" stroke="#10f5a8" stroke-width="3" stroke-dasharray="14 10" opacity="0.7" filter="url(#neon)"/>
+
+    <!-- Robot 1 (Current Self - Emerald) -->
+    <g transform="translate(-230, -55)">
+      <rect x="-24" y="-34" width="48" height="44" rx="10" fill="#182447" stroke="#10f5a8" stroke-width="3"/>
+      <rect x="-14" y="-20" width="28" height="12" rx="4" fill="#10f5a8" filter="url(#neon)"/>
+      <rect x="-16" y="14" width="32" height="32" rx="6" fill="#22315c" stroke="#10f5a8" stroke-width="2"/>
+    </g>
+
+    <!-- Robot 2 (Past Loop Echo - Translucent Violet) -->
+    <g transform="translate(-115, 5)" opacity="0.82">
+      <rect x="-24" y="-34" width="48" height="44" rx="10" fill="#241547" stroke="#c084fc" stroke-width="3" stroke-dasharray="6 3"/>
+      <rect x="-14" y="-20" width="28" height="12" rx="4" fill="#c084fc" filter="url(#neon)"/>
+      <rect x="-16" y="14" width="32" height="32" rx="6" fill="#2d1957" stroke="#c084fc" stroke-width="2" stroke-dasharray="6 3"/>
+    </g>
+
+    <!-- Goal Core Portal -->
+    <g transform="translate(230, -68)">
+      <polygon points="0,-52 38,0 0,52 -38,0" fill="#38bdf8" opacity="0.85" filter="url(#neon)"/>
+      <polygon points="0,-28 20,0 0,28 -20,0" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>

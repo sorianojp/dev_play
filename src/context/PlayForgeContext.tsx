@@ -1,0 +1,357 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { Developer, Game, Genre, Platform, ReleaseStatus } from "@/types/playforge";
+import { SEED_DEVELOPERS, SEED_GAMES } from "@/data/seed";
+
+const STORAGE_KEY = "devplay_store_v1";
+
+interface PersistedState {
+  games: Game[];
+  developers: Developer[];
+  currentUserHandle: string | null;
+  followedHandles: string[];
+}
+
+export interface NewGameInput {
+  title: string;
+  tagline: string;
+  description: string;
+  genre: Genre;
+  tags: string[];
+  platforms: Platform[];
+  status: ReleaseStatus;
+  engine: string;
+  version: string;
+  coverUrl: string;
+  screenshots: string[];
+  embedUrl?: string;
+  storeUrl?: string;
+  repoUrl?: string;
+}
+
+export interface NewDeveloperInput {
+  handle: string;
+  name: string;
+  tagline: string;
+  bio: string;
+  location: string;
+  website?: string;
+  github?: string;
+  itchUrl?: string;
+}
+
+interface PlayForgeContextValue {
+  games: Game[];
+  developers: Developer[];
+  currentUser: Developer | null;
+  followedHandles: string[];
+  hydrated: boolean;
+  authModalOpen: boolean;
+  openAuthModal: () => void;
+  closeAuthModal: () => void;
+  signInAs: (handle: string) => void;
+  signUp: (input: NewDeveloperInput) => { ok: boolean; error?: string };
+  signOut: () => void;
+  updateCurrentProfile: (patch: Partial<Pick<Developer, "name" | "tagline" | "bio" | "location" | "website" | "github" | "itchUrl">>) => void;
+  toggleUpvote: (gameId: string) => void;
+  hasUpvoted: (game: Game) => boolean;
+  addComment: (gameId: string, body: string) => boolean;
+  submitGame: (input: NewGameInput) => Game | null;
+  toggleFollowDev: (handle: string) => void;
+  getDeveloper: (handle: string) => Developer | undefined;
+  getGameBySlug: (slug: string) => Game | undefined;
+  resetDemoData: () => void;
+}
+
+const PlayForgeContext = createContext<PlayForgeContextValue | null>(null);
+
+const AVATAR_GRADIENTS = [
+  "from-cyan-400 to-fuchsia-500",
+  "from-emerald-400 to-teal-500",
+  "from-amber-400 to-orange-500",
+  "from-violet-400 to-indigo-500",
+  "from-rose-400 to-pink-500",
+  "from-sky-400 to-blue-600",
+];
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}
+
+export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
+  const [games, setGames] = useState<Game[]>(SEED_GAMES);
+  const [developers, setDevelopers] = useState<Developer[]>(SEED_DEVELOPERS);
+  const [currentUserHandle, setCurrentUserHandle] = useState<string | null>("kaivector");
+  const [followedHandles, setFollowedHandles] = useState<string[]>(["mira_pixel"]);
+  const [hydrated, setHydrated] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PersistedState>;
+        if (Array.isArray(parsed.games) && parsed.games.length > 0) {
+          setGames(parsed.games);
+        }
+        if (Array.isArray(parsed.developers) && parsed.developers.length > 0) {
+          setDevelopers(parsed.developers);
+        }
+        if (parsed.currentUserHandle !== undefined) {
+          setCurrentUserHandle(parsed.currentUserHandle);
+        }
+        if (Array.isArray(parsed.followedHandles)) {
+          setFollowedHandles(parsed.followedHandles);
+        }
+      }
+    } catch {
+      // Ignore malformed local storage
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      const state: PersistedState = {
+        games,
+        developers,
+        currentUserHandle,
+        followedHandles,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [games, developers, currentUserHandle, followedHandles, hydrated]);
+
+  const currentUser =
+    developers.find((d) => d.handle === currentUserHandle) ?? null;
+
+  const actorId = currentUser?.handle ?? "guest_player";
+
+  const openAuthModal = () => setAuthModalOpen(true);
+  const closeAuthModal = () => setAuthModalOpen(false);
+
+  const signInAs = (handle: string) => {
+    if (developers.some((d) => d.handle === handle)) {
+      setCurrentUserHandle(handle);
+      setAuthModalOpen(false);
+    }
+  };
+
+  const signUp = (input: NewDeveloperInput): { ok: boolean; error?: string } => {
+    const cleanHandle = input.handle
+      .toLowerCase()
+      .replace(/^@/, "")
+      .replace(/[^a-z0-9_]/g, "");
+
+    if (cleanHandle.length < 3) {
+      return { ok: false, error: "Handle must be at least 3 letters, numbers, or underscores." };
+    }
+    if (developers.some((d) => d.handle === cleanHandle)) {
+      return { ok: false, error: "That handle is already taken. Try another one." };
+    }
+
+    const parts = input.name.trim().split(/\s+/);
+    const initials = (
+      (parts[0]?.[0] ?? "D") + (parts[1]?.[0] ?? parts[0]?.[1] ?? "V")
+    ).toUpperCase();
+
+    const newDev: Developer = {
+      handle: cleanHandle,
+      name: input.name.trim(),
+      tagline: input.tagline.trim() || "Indie game developer on DevPlay",
+      bio: input.bio.trim() || "Shipping playable experiments and indie worlds.",
+      avatarColor:
+        AVATAR_GRADIENTS[developers.length % AVATAR_GRADIENTS.length],
+      avatarInitials: initials,
+      location: input.location.trim() || "Remote",
+      website: input.website?.trim() || undefined,
+      github: input.github?.trim() || undefined,
+      itchUrl: input.itchUrl?.trim() || undefined,
+      joinedAt: new Date().toISOString().slice(0, 10),
+      badges: ["New Creator"],
+      followers: 1,
+    };
+
+    setDevelopers((prev) => [newDev, ...prev]);
+    setCurrentUserHandle(cleanHandle);
+    setAuthModalOpen(false);
+    return { ok: true };
+  };
+
+  const signOut = () => {
+    setCurrentUserHandle(null);
+  };
+
+  const updateCurrentProfile: PlayForgeContextValue["updateCurrentProfile"] = (patch) => {
+    if (!currentUserHandle) return;
+    setDevelopers((prev) =>
+      prev.map((d) => (d.handle === currentUserHandle ? { ...d, ...patch } : d))
+    );
+  };
+
+  const hasUpvoted = (game: Game) => game.upvotedBy.includes(actorId);
+
+  const toggleUpvote = (gameId: string) => {
+    setGames((prev) =>
+      prev.map((g) => {
+        if (g.id !== gameId) return g;
+        const already = g.upvotedBy.includes(actorId);
+        return {
+          ...g,
+          upvotes: already ? Math.max(0, g.upvotes - 1) : g.upvotes + 1,
+          upvotedBy: already
+            ? g.upvotedBy.filter((id) => id !== actorId)
+            : [...g.upvotedBy, actorId],
+        };
+      })
+    );
+  };
+
+  const addComment = (gameId: string, body: string): boolean => {
+    const trimmed = body.trim();
+    if (!trimmed) return false;
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      return false;
+    }
+
+    const newComment = {
+      id: `c-${Date.now()}`,
+      authorHandle: currentUser.handle,
+      authorName: currentUser.name,
+      authorAvatarColor: currentUser.avatarColor,
+      body: trimmed,
+      createdAt: new Date().toISOString(),
+    };
+
+    setGames((prev) =>
+      prev.map((g) =>
+        g.id === gameId ? { ...g, comments: [newComment, ...g.comments] } : g
+      )
+    );
+    return true;
+  };
+
+  const submitGame = (input: NewGameInput): Game | null => {
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      return null;
+    }
+
+    const baseSlug = slugify(input.title) || "indie-game";
+    const uniqueSlug = games.some((g) => g.slug === baseSlug)
+      ? `${baseSlug}-${Date.now().toString().slice(-4)}`
+      : baseSlug;
+
+    const newGame: Game = {
+      id: `game-${Date.now()}`,
+      slug: uniqueSlug,
+      title: input.title.trim(),
+      tagline: input.tagline.trim(),
+      description: input.description.trim(),
+      devHandle: currentUser.handle,
+      genre: input.genre,
+      tags: input.tags,
+      platforms: input.platforms,
+      status: input.status,
+      engine: input.engine.trim() || "Custom",
+      version: input.version.trim() || "v0.1.0",
+      coverUrl: input.coverUrl.trim() || "/covers/neon-drift.svg",
+      screenshots:
+        input.screenshots.length > 0
+          ? input.screenshots
+          : [input.coverUrl.trim() || "/covers/neon-drift.svg"],
+      embedUrl: input.embedUrl?.trim() || undefined,
+      storeUrl: input.storeUrl?.trim() || undefined,
+      repoUrl: input.repoUrl?.trim() || undefined,
+      upvotes: 1,
+      upvotedBy: [currentUser.handle],
+      comments: [],
+      createdAt: new Date().toISOString(),
+      featured: false,
+    };
+
+    setGames((prev) => [newGame, ...prev]);
+    return newGame;
+  };
+
+  const toggleFollowDev = (handle: string) => {
+    const isFollowing = followedHandles.includes(handle);
+    setFollowedHandles((prev) =>
+      isFollowing ? prev.filter((h) => h !== handle) : [...prev, handle]
+    );
+    setDevelopers((prev) =>
+      prev.map((d) =>
+        d.handle === handle
+          ? {
+              ...d,
+              followers: isFollowing
+                ? Math.max(0, d.followers - 1)
+                : d.followers + 1,
+            }
+          : d
+      )
+    );
+  };
+
+  const getDeveloper = (handle: string) =>
+    developers.find((d) => d.handle === handle);
+
+  const getGameBySlug = (slug: string) =>
+    games.find((g) => g.slug === slug);
+
+  const resetDemoData = () => {
+    setGames(SEED_GAMES);
+    setDevelopers(SEED_DEVELOPERS);
+    setCurrentUserHandle("kaivector");
+    setFollowedHandles(["mira_pixel"]);
+    window.localStorage.removeItem(STORAGE_KEY);
+  };
+
+  return (
+    <PlayForgeContext.Provider
+      value={{
+        games,
+        developers,
+        currentUser,
+        followedHandles,
+        hydrated,
+        authModalOpen,
+        openAuthModal,
+        closeAuthModal,
+        signInAs,
+        signUp,
+        signOut,
+        updateCurrentProfile,
+        toggleUpvote,
+        hasUpvoted,
+        addComment,
+        submitGame,
+        toggleFollowDev,
+        getDeveloper,
+        getGameBySlug,
+        resetDemoData,
+      }}
+    >
+      {children}
+    </PlayForgeContext.Provider>
+  );
+}
+
+export function usePlayForge() {
+  const ctx = useContext(PlayForgeContext);
+  if (!ctx) {
+    throw new Error("usePlayForge must be used within a PlayForgeProvider");
+  }
+  return ctx;
+}

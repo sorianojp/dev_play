@@ -1,0 +1,51 @@
+name: Deploy DevPlay to Droplet
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Next.js standalone bundle
+        run: |
+          npm run build
+          cp -r .next/static .next/standalone/.next/static
+          cp -r public .next/standalone/public
+
+      - name: Configure SSH deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.DROPLET_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 104.248.154.168 >> ~/.ssh/known_hosts
+
+      - name: Sync standalone bundle to Droplet
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes root@104.248.154.168 "mkdir -p /var/www/devplay"
+          rsync -avz --delete \
+            --exclude='.env' \
+            --exclude='.env.local' \
+            --exclude='.env.production' \
+            -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
+            .next/standalone/ root@104.248.154.168:/var/www/devplay/
+
+      - name: Restart DevPlay service
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes root@104.248.154.168 \
+            "if systemctl list-unit-files | grep -q '^devplay.service'; then systemctl restart devplay; else echo 'devplay.service not installed yet — run deploy/setup-droplet.sh on the droplet'; fi"

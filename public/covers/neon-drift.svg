@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#07051a"/>
+      <stop offset="55%" stop-color="#1d0b3b"/>
+      <stop offset="85%" stop-color="#4c1258"/>
+      <stop offset="100%" stop-color="#090717"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffef78"/>
+      <stop offset="45%" stop-color="#ff4d94"/>
+      <stop offset="100%" stop-color="#9e1bff"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#140c2e"/>
+      <stop offset="100%" stop-color="#05040d"/>
+    </linearGradient>
+    <linearGradient id="trailCyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00f5ff" stop-opacity="0"/>
+      <stop offset="60%" stop-color="#00f5ff" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="trailPink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff2e93" stop-opacity="0"/>
+      <stop offset="60%" stop-color="#ff2e93" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffd1eb" stop-opacity="1"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="sunClip">
+      <circle cx="640" cy="360" r="155"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#sky)"/>
+
+  <!-- Stars -->
+  <g fill="#ffffff" opacity="0.65">
+    <circle cx="120" cy="70" r="1.5"/><circle cx="260" cy="120" r="1.2"/><circle cx="410" cy="55" r="2"/>
+    <circle cx="530" cy="95" r="1"/><circle cx="790" cy="68" r="1.8"/><circle cx="940" cy="110" r="1.3"/>
+    <circle cx="1120" cy="60" r="2"/><circle cx="1180" cy="150" r="1.2"/><circle cx="190" cy="210" r="1.4"/>
+    <circle cx="880" cy="195" r="1.5"/><circle cx="1040" cy="230" r="1.2"/><circle cx="340" cy="180" r="1"/>
+  </g>
+
+  <!-- Retro synthwave sun -->
+  <g clip-path="url(#sunClip)" filter="url(#glow)">
+    <circle cx="640" cy="360" r="155" fill="url(#sun)"/>
+    <g fill="#1d0b3b">
+      <rect x="470" y="340" width="340" height="7"/>
+      <rect x="470" y="362" width="340" height="10"/>
+      <rect x="470" y="388" width="340" height="14"/>
+      <rect x="470" y="418" width="340" height="18"/>
+      <rect x="470" y="452" width="340" height="22"/>
+    </g>
+  </g>
+
+  <!-- Distant neon skyline -->
+  <g fill="#0c0721">
+    <rect x="30" y="210" width="75" height="230"/>
+    <rect x="120" y="265" width="55" height="175"/>
+    <rect x="190" y="160" width="90" height="280"/>
+    <rect x="295" y="250" width="65" height="190"/>
+    <rect x="375" y="295" width="50" height="145"/>
+    <rect x="845" y="280" width="60" height="160"/>
+    <rect x="920" y="175" width="95" height="265"/>
+    <rect x="1030" y="235" width="70" height="205"/>
+    <rect x="1115" y="140" width="85" height="300"/>
+    <rect x="1215" y="245" width="65" height="195"/>
+  </g>
+  <!-- Skyline window accents -->
+  <g fill="#00f5ff" opacity="0.6">
+    <rect x="208" y="185" width="8" height="36"/><rect x="228" y="185" width="8" height="36"/>
+    <rect x="208" y="240" width="52" height="4"/><rect x="208" y="265" width="52" height="4"/>
+    <rect x="940" y="205" width="55" height="5"/><rect x="940" y="230" width="55" height="5"/>
+    <rect x="1135" y="168" width="10" height="48"/><rect x="1158" y="168" width="10" height="48"/>
+  </g>
+  <g fill="#ff2e93" opacity="0.7">
+    <rect x="48" y="238" width="38" height="5"/><rect x="48" y="260" width="38" height="5"/>
+    <rect x="310" y="272" width="35" height="4"/><rect x="1045" y="262" width="40" height="5"/>
+  </g>
+
+  <!-- Horizon glow line -->
+  <rect x="0" y="436" width="1280" height="5" fill="#00f5ff" filter="url(#glow)" opacity="0.9"/>
+
+  <!-- Ground & Highway -->
+  <rect x="0" y="440" width="1280" height="280" fill="url(#road)"/>
+
+  <!-- Perspective neon grid -->
+  <g stroke="#b829ff" stroke-width="1.5" opacity="0.45">
+    <line x1="640" y1="440" x2="-220" y2="720"/>
+    <line x1="640" y1="440" x2="60" y2="720"/>
+    <line x1="640" y1="440" x2="290" y2="720"/>
+    <line x1="640" y1="440" x2="990" y2="720"/>
+    <line x1="640" y1="440" x2="1220" y2="720"/>
+    <line x1="640" y1="440" x2="1500" y2="720"/>
+    <line x1="0" y1="468" x2="1280" y2="468"/>
+    <line x1="0" y1="504" x2="1280" y2="504"/>
+    <line x1="0" y1="552" x2="1280" y2="552"/>
+    <line x1="0" y1="615" x2="1280" y2="615"/>
+    <line x1="0" y1="690" x2="1280" y2="690"/>
+  </g>
+
+  <!-- Highway deck -->
+  <polygon points="560,440 720,440 1050,720 230,720" fill="#0b081b" stroke="#00f5ff" stroke-width="3"/>
+  <!-- Dashed center line -->
+  <g fill="#00f5ff" opacity="0.75">
+    <polygon points="637,455 643,455 645,480 635,480"/>
+    <polygon points="635,500 645,500 648,540 632,540"/>
+    <polygon points="631,568 649,568 654,625 626,625"/>
+    <polygon points="625,655 655,655 661,720 619,720"/>
+  </g>
+
+  <!-- Light trails behind cyber racer -->
+  <path d="M 555 595 Q 480 655 340 720" stroke="url(#trailPink)" stroke-width="14" fill="none" filter="url(#glow)" stroke-linecap="round"/>
+  <path d="M 725 595 Q 800 655 940 720" stroke="url(#trailCyan)" stroke-width="14" fill="none" filter="url(#glow)" stroke-linecap="round"/>
+
+  <!-- Futuristic Cyber Speeder (rear 3/4 view) -->
+  <g transform="translate(640, 560)">
+    <!-- Underglow -->
+    <ellipse cx="0" cy="48" rx="125" ry="20" fill="#00f5ff" opacity="0.35" filter="url(#glow)"/>
+    <!-- Chassis -->
+    <polygon points="-108,28 -86,-12 -46,-36 46,-36 86,-12 108,28 92,42 -92,42" fill="#171232" stroke="#3b2f6e" stroke-width="2.5"/>
+    <!-- Rear windshield -->
+    <polygon points="-58,-12 -36,-32 36,-32 58,-12" fill="#080615" stroke="#00f5ff" stroke-width="1.5"/>
+    <!-- Spoiler -->
+    <polygon points="-112,-14 112,-14 102,-24 -102,-24" fill="#231a47" stroke="#ff2e93" stroke-width="2"/>
+    <!-- Tail light bar -->
+    <rect x="-86" y="4" width="172" height="12" rx="6" fill="#ff2e93" filter="url(#glow)"/>
+    <rect x="-78" y="7" width="156" height="6" rx="3" fill="#ffd9ec"/>
+    <!-- Thrusters -->
+    <circle cx="-48" cy="28" r="10" fill="#00f5ff" filter="url(#glow)"/>
+    <circle cx="48" cy="28" r="10" fill="#00f5ff" filter="url(#glow)"/>
+  </g>
+</svg>
