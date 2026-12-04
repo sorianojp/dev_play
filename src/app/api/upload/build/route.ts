@@ -1,22 +1,85 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import path from "path";
+import os from "os";
 import fs from "fs/promises";
-import AdmZip from "adm-zip";
+import { createWriteStream } from "fs";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import { getSessionHandle } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
 import {
   ensureUploadsDir,
   getMimeType,
   isSpacesConfigured,
-  uploadObjectToSpaces,
+  uploadFileToSpaces,
 } from "@/lib/uploads";
 
-const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 50MB
-const MAX_FILES = 600;
-const MAX_UNCOMPRESSED_BYTES = 120 * 1024 * 1024; // 120MB
+const execFileAsync = promisify(execFile);
+
+const MAX_ZIP_BYTES = 1024 * 1024 * 1024; // 1 GB
+const MAX_FILES = 2500;
+const MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+
+async function streamRequestToFile(
+  body: ReadableStream<Uint8Array>,
+  destPath: string,
+  maxBytes: number
+): Promise<number> {
+  const reader = body.getReader();
+  const out = createWriteStream(destPath);
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        out.destroy();
+        throw new Error("FILE_TOO_LARGE");
+      }
+      if (!out.write(value)) {
+        await new Promise<void>((resolve, reject) => {
+          out.once("drain", resolve);
+          out.once("error", reject);
+        });
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      out.end(() => resolve());
+      out.once("error", reject);
+    });
+    return total;
+  } catch (err) {
+    out.destroy();
+    throw err;
+  }
+}
+
+async function walkFiles(dir: string, baseDir: string): Promise<string[]> {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  const results: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.name === "__MACOSX" || entry.name === ".DS_Store") continue;
+    if (entry.isDirectory()) {
+      results.push(...(await walkFiles(full, baseDir)));
+    } else if (entry.isFile()) {
+      const rel = path.relative(baseDir, full).split(path.sep).join("/");
+      results.push(rel);
+    }
+  }
+  return results;
+}
 
 export async function POST(request: NextRequest) {
+  const buildId = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
+  const tmpDir = path.join(os.tmpdir(), `devplay-build-${buildId}`);
+  const tmpZip = path.join(tmpDir, "upload.zip");
+  const extractDir = path.join(tmpDir, "extracted");
+
   try {
     if (isDatabaseConfigured()) {
       const sessionHandle = await getSessionHandle();
@@ -28,58 +91,99 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const formData = await request.formData();
-    const file = formData.get("file");
-    if (!(file instanceof File)) {
-      return NextResponse.json({ error: "No ZIP file provided." }, { status: 400 });
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader && Number(contentLengthHeader) > MAX_ZIP_BYTES) {
+      return NextResponse.json(
+        { error: "ZIP archive must be 1GB or smaller." },
+        { status: 413 }
+      );
     }
 
-    if (!file.name.toLowerCase().endsWith(".zip")) {
+    const fileName = decodeURIComponent(
+      request.headers.get("x-file-name") || "build.zip"
+    );
+    if (!fileName.toLowerCase().endsWith(".zip")) {
       return NextResponse.json(
         { error: "Please upload a .zip archive containing index.html." },
         { status: 400 }
       );
     }
 
-    if (file.size > MAX_ZIP_BYTES) {
-      return NextResponse.json(
-        { error: "ZIP archive must be 50MB or smaller." },
-        { status: 400 }
-      );
+    if (!request.body) {
+      return NextResponse.json({ error: "Empty upload body." }, { status: 400 });
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const zip = new AdmZip(buffer);
-    const entries = zip.getEntries();
+    await fs.mkdir(extractDir, { recursive: true });
 
-    if (entries.length === 0 || entries.length > MAX_FILES) {
+    try {
+      await streamRequestToFile(request.body, tmpZip, MAX_ZIP_BYTES);
+    } catch (err) {
+      if (err instanceof Error && err.message === "FILE_TOO_LARGE") {
+        return NextResponse.json(
+          { error: "ZIP archive must be 1GB or smaller." },
+          { status: 413 }
+        );
+      }
+      throw err;
+    }
+
+    // Inspect archive entries before extracting (Zip-Slip protection)
+    const { stdout: listOut } = await execFileAsync("unzip", ["-Z1", tmpZip], {
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    const entryLines = listOut
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (entryLines.length === 0 || entryLines.length > MAX_FILES) {
       return NextResponse.json(
         { error: `Archive must contain between 1 and ${MAX_FILES} files.` },
         { status: 400 }
       );
     }
 
-    let totalUncompressed = 0;
-    const validEntries = entries.filter((entry) => {
-      if (entry.isDirectory) return false;
-      const name = entry.entryName;
-      if (name.startsWith("__MACOSX/") || name.endsWith(".DS_Store")) return false;
-      return true;
-    });
-
-    for (const entry of validEntries) {
-      totalUncompressed += entry.header.size;
-      if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
+    for (const entry of entryLines) {
+      if (
+        entry.startsWith("/") ||
+        entry.startsWith("\\") ||
+        entry.includes("..")
+      ) {
         return NextResponse.json(
-          { error: "Extracted build exceeds 120MB limit." },
+          { error: "Archive contains unsafe file paths." },
           { status: 400 }
         );
       }
     }
 
-    const indexCandidates = validEntries
-      .filter((e) => path.posix.basename(e.entryName).toLowerCase() === "index.html")
-      .sort((a, b) => a.entryName.split("/").length - b.entryName.split("/").length);
+    // Extract safely to temp directory
+    await execFileAsync("unzip", ["-qq", "-o", tmpZip, "-d", extractDir], {
+      maxBuffer: 16 * 1024 * 1024,
+    });
+
+    const relFiles = await walkFiles(extractDir, extractDir);
+    if (relFiles.length === 0) {
+      return NextResponse.json(
+        { error: "No files found inside the ZIP archive." },
+        { status: 400 }
+      );
+    }
+
+    let totalUncompressed = 0;
+    for (const rel of relFiles) {
+      const st = await fs.stat(path.join(extractDir, rel));
+      totalUncompressed += st.size;
+      if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
+        return NextResponse.json(
+          { error: "Extracted build exceeds 2GB limit." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const indexCandidates = relFiles
+      .filter((rel) => path.posix.basename(rel).toLowerCase() === "index.html")
+      .sort((a, b) => a.split("/").length - b.split("/").length);
 
     if (indexCandidates.length === 0) {
       return NextResponse.json(
@@ -88,39 +192,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const buildId = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
-    const bestIndex = path.posix
-      .normalize(indexCandidates[0].entryName.replace(/\\/g, "/"))
-      .replace(/^(\.\.\/)+/, "")
-      .replace(/^\/+/, "");
-
-    const normalizedFiles = validEntries
-      .map((entry) => {
-        const normalized = path.posix
-          .normalize(entry.entryName.replace(/\\/g, "/"))
-          .replace(/^(\.\.\/)+/, "")
-          .replace(/^\/+/, "");
-        if (!normalized || normalized.includes("..")) return null;
-        return { normalized, data: entry.getData() };
-      })
-      .filter((item): item is { normalized: string; data: Buffer } => item !== null);
+    const bestIndex = indexCandidates[0];
 
     if (isSpacesConfigured()) {
       let indexPublicUrl = "";
-      const batchSize = 10;
-      for (let i = 0; i < normalizedFiles.length; i += batchSize) {
-        const batch = normalizedFiles.slice(i, i + batchSize);
+      const batchSize = 8;
+      for (let i = 0; i < relFiles.length; i += batchSize) {
+        const batch = relFiles.slice(i, i + batchSize);
         const urls = await Promise.all(
-          batch.map((item) =>
-            uploadObjectToSpaces(
-              `builds/${buildId}/${item.normalized}`,
-              item.data,
-              getMimeType(item.normalized)
+          batch.map((rel) =>
+            uploadFileToSpaces(
+              `builds/${buildId}/${rel}`,
+              path.join(extractDir, rel),
+              getMimeType(rel)
             )
           )
         );
-        batch.forEach((item, idx) => {
-          if (item.normalized === bestIndex) {
+        batch.forEach((rel, idx) => {
+          if (rel === bestIndex) {
             indexPublicUrl = urls[idx];
           }
         });
@@ -129,25 +218,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           embedUrl: indexPublicUrl,
-          filesExtracted: normalizedFiles.length,
+          filesExtracted: relFiles.length,
           storage: "spaces",
         },
         { status: 201 }
       );
     }
 
-    const buildDir = await ensureUploadsDir("builds", buildId);
-    for (const item of normalizedFiles) {
-      const destPath = path.resolve(buildDir, item.normalized);
-      if (!destPath.startsWith(buildDir + path.sep)) continue;
-      await fs.mkdir(path.dirname(destPath), { recursive: true });
-      await fs.writeFile(destPath, item.data);
+    const destBuildDir = await ensureUploadsDir("builds", buildId);
+    for (const rel of relFiles) {
+      const src = path.join(extractDir, rel);
+      const dest = path.resolve(destBuildDir, rel);
+      if (!dest.startsWith(destBuildDir + path.sep)) continue;
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await fs.copyFile(src, dest);
     }
 
     return NextResponse.json(
       {
         embedUrl: `/uploads/builds/${buildId}/${bestIndex}`,
-        filesExtracted: normalizedFiles.length,
+        filesExtracted: relFiles.length,
         storage: "local",
       },
       { status: 201 }
@@ -155,8 +245,13 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("[POST /api/upload/build] Error:", err);
     return NextResponse.json(
-      { error: "Failed to unpack HTML5 build. Make sure it is a valid .zip file." },
+      {
+        error:
+          "Failed to unpack HTML5 build. Make sure it is a valid .zip file containing index.html.",
+      },
       { status: 500 }
     );
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 }

@@ -14,9 +14,9 @@ if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -d. -f1 | tr -d v)" -
   apt-get install -y nodejs
 fi
 
-echo "==> Installing nginx, rsync, and certbot (if missing)..."
+echo "==> Installing nginx, rsync, unzip, and certbot (if missing)..."
 apt-get update -y
-apt-get install -y nginx rsync certbot python3-certbot-nginx
+apt-get install -y nginx rsync unzip certbot python3-certbot-nginx
 
 echo "==> Creating app directory ${APP_DIR}..."
 mkdir -p "${APP_DIR}"
@@ -51,11 +51,14 @@ server {
     listen 80;
     server_name ${DOMAIN} 104.248.154.168;
 
-    client_max_body_size 60M;
+    client_max_body_size 1100M;
 
     location / {
         proxy_pass http://127.0.0.1:${APP_PORT};
         proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection 'upgrade';
         proxy_set_header Host \$host;

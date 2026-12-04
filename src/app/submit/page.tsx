@@ -64,6 +64,7 @@ export default function SubmitGamePage() {
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingShots, setUploadingShots] = useState(false);
   const [uploadingBuild, setUploadingBuild] = useState(false);
+  const [buildProgress, setBuildProgress] = useState<number | null>(null);
   const [buildNotice, setBuildNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,23 +119,62 @@ export default function SubmitGamePage() {
   const handleBuildUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1024 * 1024 * 1024) {
+      setError("ZIP archive must be 1GB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
     setError(null);
     setBuildNotice(null);
     setUploadingBuild(true);
+    setBuildProgress(0);
+
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload/build", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error ?? "HTML5 build upload failed.");
-      }
+      const data = await new Promise<{
+        embedUrl: string;
+        filesExtracted: number;
+        storage?: string;
+        error?: string;
+      }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/upload/build");
+        xhr.setRequestHeader("Content-Type", "application/zip");
+        xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            setBuildProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        };
+
+        xhr.onload = () => {
+          try {
+            const parsed = JSON.parse(xhr.responseText || "{}");
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(parsed);
+            } else {
+              reject(new Error(parsed.error ?? `Upload failed (HTTP ${xhr.status}).`));
+            }
+          } catch {
+            reject(new Error(`Upload failed (HTTP ${xhr.status}).`));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error("Network error during upload."));
+        xhr.send(file);
+      });
+
       setEmbedUrl(String(data.embedUrl));
       if (!platforms.includes("Web")) {
         setPlatforms((prev) => ["Web", ...prev]);
       }
+      const destLabel =
+        data.storage === "spaces"
+          ? "DigitalOcean Spaces"
+          : "local server storage";
       setBuildNotice(
-        `Unpacked ${data.filesExtracted} files — ready to play in browser!`
+        `Unpacked ${data.filesExtracted} files to ${destLabel} — ready to play in browser!`
       );
     } catch (err) {
       setError(
@@ -142,6 +182,7 @@ export default function SubmitGamePage() {
       );
     } finally {
       setUploadingBuild(false);
+      setBuildProgress(null);
       e.target.value = "";
     }
   };
@@ -422,12 +463,16 @@ export default function SubmitGamePage() {
                     Upload HTML5 / WebGL Build (.zip)
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    Max 50MB · Include an <code className="font-mono">index.html</code> (Godot, Unity WebGL, Phaser, or Canvas export).
+                    Max 1GB · Unpacked to DigitalOcean Spaces · Include an <code className="font-mono">index.html</code> (Godot, Unity WebGL, Phaser, or Canvas export).
                   </p>
                 </div>
                 <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-85">
                   <FileArchive className="h-4 w-4" />
-                  {uploadingBuild ? "Unpacking ZIP..." : "Upload .zip Build"}
+                  {uploadingBuild
+                    ? buildProgress !== null && buildProgress < 100
+                      ? `Uploading ${buildProgress}%...`
+                      : "Unpacking to Spaces..."
+                    : "Upload .zip Build"}
                   <input
                     type="file"
                     accept=".zip,application/zip"
@@ -437,6 +482,21 @@ export default function SubmitGamePage() {
                   />
                 </label>
               </div>
+              {uploadingBuild && buildProgress !== null && (
+                <div className="mt-3">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                      style={{ width: `${buildProgress}%` }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-[var(--text-subtle)]">
+                    {buildProgress < 100
+                      ? `Uploading archive (${buildProgress}%)...`
+                      : "Upload complete — extracting files & syncing to DigitalOcean Spaces..."}
+                  </p>
+                </div>
+              )}
               {buildNotice && (
                 <p className="mt-2.5 text-xs font-semibold text-[var(--success)]">
                   ✓ {buildNotice}

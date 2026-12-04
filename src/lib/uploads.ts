@@ -1,5 +1,6 @@
 import path from "path";
 import fs from "fs/promises";
+import { createReadStream } from "fs";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 declare global {
@@ -56,6 +57,31 @@ export async function uploadObjectToSpaces(
       Bucket: bucket,
       Key: cleanKey,
       Body: body,
+      ContentType: contentType,
+      ACL: "public-read",
+      CacheControl: "public, max-age=31536000, immutable",
+    })
+  );
+
+  return `${publicBase}/${cleanKey}`;
+}
+
+export async function uploadFileToSpaces(
+  key: string,
+  filePath: string,
+  contentType: string
+): Promise<string> {
+  const { bucket, publicBase } = getSpacesConfig();
+  const client = getSpacesClient();
+  const cleanKey = key.replace(/^\/+/, "");
+  const stat = await fs.stat(filePath);
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: cleanKey,
+      Body: createReadStream(filePath),
+      ContentLength: stat.size,
       ContentType: contentType,
       ACL: "public-read",
       CacheControl: "public, max-age=31536000, immutable",
