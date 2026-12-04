@@ -171,12 +171,8 @@ export default function SubmitGamePage() {
       if (!platforms.includes("Web")) {
         setPlatforms((prev) => ["Web", ...prev]);
       }
-      const destLabel =
-        data.storage === "spaces"
-          ? "DigitalOcean Spaces"
-          : "local server storage";
       setBuildNotice(
-        `Unpacked ${data.filesExtracted} files to ${destLabel} — ready to play in browser!`
+        `Unpacked ${data.filesExtracted} files — ready to play in browser!`
       );
     } catch (err) {
       const msg =
@@ -466,7 +462,7 @@ export default function SubmitGamePage() {
                     Upload HTML5 / WebGL Build (.zip)
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    Max 1GB · Unpacked to DigitalOcean Spaces · Include an <code className="font-mono">index.html</code> (Godot, Unity WebGL, Phaser, or Canvas export).
+                    Max 1GB · Include an <code className="font-mono">index.html</code> (Godot, Unity WebGL, Phaser, or Canvas export).
                   </p>
                 </div>
                 <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-85">
@@ -474,7 +470,7 @@ export default function SubmitGamePage() {
                   {uploadingBuild
                     ? buildProgress !== null && buildProgress < 100
                       ? `Uploading ${buildProgress}%...`
-                      : "Unpacking to Spaces..."
+                      : "Unpacking build..."
                     : "Upload .zip Build"}
                   <input
                     type="file"
@@ -496,7 +492,7 @@ export default function SubmitGamePage() {
                   <p className="mt-1.5 text-[11px] text-[var(--text-subtle)]">
                     {buildProgress < 100
                       ? `Uploading archive (${buildProgress}%)...`
-                      : "Upload complete — extracting files & syncing to DigitalOcean Spaces..."}
+                      : "Upload complete — extracting and preparing your build..."}
                   </p>
                 </div>
               )}

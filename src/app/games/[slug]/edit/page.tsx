@@ -496,7 +496,7 @@ export default function EditGamePage() {
                     Upload HTML5 / WebGL Build (.zip)
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    Max 1GB · Unpacked to DigitalOcean Spaces · Must contain an{" "}
+                    Max 1GB · Must contain an{" "}
                     <code className="font-mono">index.html</code> (Web/HTML5 export).
                   </p>
                 </div>
@@ -505,7 +505,7 @@ export default function EditGamePage() {
                   {uploadingBuild
                     ? buildProgress !== null && buildProgress < 100
                       ? `Uploading ${buildProgress}%...`
-                      : "Unpacking to Spaces..."
+                      : "Unpacking build..."
                     : "Upload .zip Build"}
                   <input
                     type="file"
