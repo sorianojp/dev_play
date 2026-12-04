@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Flame, Calendar, Plus, Sparkles } from "lucide-react";
+import { Flame, Calendar, Plus, Gamepad2 } from "lucide-react";
 import { usePlayForge } from "@/context/PlayForgeContext";
 import { GameCard } from "@/components/GameCard";
 
@@ -36,7 +36,7 @@ export default function JamsPage() {
 
       {jams.length === 0 ? (
         <div className="mt-10 rounded-3xl bg-[var(--bg-elevated)] p-14 text-center">
-          <Sparkles className="mx-auto h-8 w-8 text-[var(--accent)]" />
+          <Gamepad2 className="mx-auto h-8 w-8 text-[var(--accent)]" />
           <h2 className="mt-3 text-lg font-extrabold text-[var(--text)]">
             No active Game Jams yet
           </h2>
