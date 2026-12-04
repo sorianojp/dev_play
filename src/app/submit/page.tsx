@@ -66,6 +66,7 @@ export default function SubmitGamePage() {
   const [uploadingBuild, setUploadingBuild] = useState(false);
   const [buildProgress, setBuildProgress] = useState<number | null>(null);
   const [buildNotice, setBuildNotice] = useState<string | null>(null);
+  const [buildError, setBuildError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const togglePlatform = (p: Platform) => {
@@ -126,6 +127,7 @@ export default function SubmitGamePage() {
     }
 
     setError(null);
+    setBuildError(null);
     setBuildNotice(null);
     setUploadingBuild(true);
     setBuildProgress(0);
@@ -177,9 +179,10 @@ export default function SubmitGamePage() {
         `Unpacked ${data.filesExtracted} files to ${destLabel} — ready to play in browser!`
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not upload HTML5 build."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Could not upload HTML5 build.";
+      setBuildError(msg);
+      setError(msg);
     } finally {
       setUploadingBuild(false);
       setBuildProgress(null);
@@ -500,6 +503,11 @@ export default function SubmitGamePage() {
               {buildNotice && (
                 <p className="mt-2.5 text-xs font-semibold text-[var(--success)]">
                   ✓ {buildNotice}
+                </p>
+              )}
+              {buildError && (
+                <p className="mt-2.5 rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-xs font-semibold text-[var(--danger)]">
+                  ✕ {buildError}
                 </p>
               )}
             </div>

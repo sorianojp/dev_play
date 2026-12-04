@@ -18,7 +18,7 @@ import {
 const execFileAsync = promisify(execFile);
 
 const MAX_ZIP_BYTES = 1024 * 1024 * 1024; // 1 GB
-const MAX_FILES = 2500;
+const MAX_FILES = 10000;
 const MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 
 async function streamRequestToFile(
@@ -42,8 +42,16 @@ async function streamRequestToFile(
       }
       if (!out.write(value)) {
         await new Promise<void>((resolve, reject) => {
-          out.once("drain", resolve);
-          out.once("error", reject);
+          const onDrain = () => {
+            out.off("error", onErr);
+            resolve();
+          };
+          const onErr = (e: Error) => {
+            out.off("drain", onDrain);
+            reject(e);
+          };
+          out.once("drain", onDrain);
+          out.once("error", onErr);
         });
       }
     }
@@ -185,14 +193,20 @@ export async function POST(request: NextRequest) {
       .filter((rel) => path.posix.basename(rel).toLowerCase() === "index.html")
       .sort((a, b) => a.split("/").length - b.split("/").length);
 
-    if (indexCandidates.length === 0) {
+    const anyHtmlCandidates = relFiles
+      .filter((rel) => rel.toLowerCase().endsWith(".html"))
+      .sort((a, b) => a.split("/").length - b.split("/").length);
+
+    const bestIndex = indexCandidates[0] ?? anyHtmlCandidates[0];
+    if (!bestIndex) {
       return NextResponse.json(
-        { error: "No index.html found inside the ZIP archive." },
+        {
+          error:
+            "No index.html (or .html) found in this ZIP. Export your game for Web / HTML5 before zipping.",
+        },
         { status: 400 }
       );
     }
-
-    const bestIndex = indexCandidates[0];
 
     if (isSpacesConfigured()) {
       let indexPublicUrl = "";

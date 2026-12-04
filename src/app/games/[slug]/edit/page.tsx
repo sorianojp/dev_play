@@ -3,7 +3,15 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Upload, Play, ArrowLeft, Check, Save, Trash2 } from "lucide-react";
+import {
+  Upload,
+  Play,
+  ArrowLeft,
+  Check,
+  Save,
+  Trash2,
+  FileArchive,
+} from "lucide-react";
 import { usePlayForge } from "@/context/PlayForgeContext";
 import {
   ALL_GENRES,
@@ -48,6 +56,10 @@ export default function EditGamePage() {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingBuild, setUploadingBuild] = useState(false);
+  const [buildProgress, setBuildProgress] = useState<number | null>(null);
+  const [buildNotice, setBuildNotice] = useState<string | null>(null);
+  const [buildError, setBuildError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -135,6 +147,72 @@ export default function EditGamePage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload image.");
     } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleBuildUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024 * 1024) {
+      setBuildError("ZIP archive must be 1GB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
+    setError(null);
+    setBuildError(null);
+    setBuildNotice(null);
+    setUploadingBuild(true);
+    setBuildProgress(0);
+
+    try {
+      const data = await new Promise<{
+        embedUrl: string;
+        filesExtracted: number;
+        storage?: string;
+        error?: string;
+      }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/upload/build");
+        xhr.setRequestHeader("Content-Type", "application/zip");
+        xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            setBuildProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const parsed = JSON.parse(xhr.responseText || "{}");
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(parsed);
+            } else {
+              reject(new Error(parsed.error ?? `Upload failed (HTTP ${xhr.status}).`));
+            }
+          } catch {
+            reject(new Error(`Upload failed (HTTP ${xhr.status}).`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload."));
+        xhr.send(file);
+      });
+
+      setEmbedUrl(String(data.embedUrl));
+      if (!platforms.includes("Web")) {
+        setPlatforms((prev) => ["Web", ...prev]);
+      }
+      setBuildNotice(
+        `Unpacked ${data.filesExtracted} files — click Save Changes to publish!`
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not upload HTML5 build.";
+      setBuildError(msg);
+      setError(msg);
+    } finally {
+      setUploadingBuild(false);
+      setBuildProgress(null);
       e.target.value = "";
     }
   };
@@ -410,6 +488,55 @@ export default function EditGamePage() {
               <Play className="h-4 w-4 text-[var(--accent)]" />
               Playable Embed &amp; Links
             </h2>
+
+            <div className="rounded-2xl bg-[var(--bg)] p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <div className="text-xs font-bold text-[var(--text)]">
+                    Upload HTML5 / WebGL Build (.zip)
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Max 1GB · Unpacked to DigitalOcean Spaces · Must contain an{" "}
+                    <code className="font-mono">index.html</code> (Web/HTML5 export).
+                  </p>
+                </div>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-85">
+                  <FileArchive className="h-4 w-4" />
+                  {uploadingBuild
+                    ? buildProgress !== null && buildProgress < 100
+                      ? `Uploading ${buildProgress}%...`
+                      : "Unpacking to Spaces..."
+                    : "Upload .zip Build"}
+                  <input
+                    type="file"
+                    accept=".zip,application/zip"
+                    disabled={uploadingBuild}
+                    onChange={handleBuildUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              {uploadingBuild && buildProgress !== null && (
+                <div className="mt-3">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                      style={{ width: `${buildProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+              {buildNotice && (
+                <p className="mt-2.5 text-xs font-semibold text-[var(--success)]">
+                  ✓ {buildNotice}
+                </p>
+              )}
+              {buildError && (
+                <p className="mt-2.5 rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-xs font-semibold text-[var(--danger)]">
+                  ✕ {buildError}
+                </p>
+              )}
+            </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
