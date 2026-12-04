@@ -71,7 +71,14 @@ async function walkFiles(dir: string, baseDir: string): Promise<string[]> {
   const results: string[] = [];
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
-    if (entry.name === "__MACOSX" || entry.name === ".DS_Store") continue;
+    if (
+      entry.name === "__MACOSX" ||
+      entry.name === ".DS_Store" ||
+      entry.name === "node_modules" ||
+      entry.name === ".git"
+    ) {
+      continue;
+    }
     if (entry.isDirectory()) {
       results.push(...(await walkFiles(full, baseDir)));
     } else if (entry.isFile()) {
@@ -189,9 +196,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Prefer production build folders (dist/index.html, build/index.html, out/index.html)
+    // over a Vite/React source root index.html when someone zips their whole repo.
     const indexCandidates = relFiles
       .filter((rel) => path.posix.basename(rel).toLowerCase() === "index.html")
-      .sort((a, b) => a.split("/").length - b.split("/").length);
+      .sort((a, b) => {
+        const isBuildDir = (p: string) =>
+          /(^|\/)(dist|build|out|web)\/index\.html$/i.test(p) ? 0 : 1;
+        const diff = isBuildDir(a) - isBuildDir(b);
+        if (diff !== 0) return diff;
+        return a.split("/").length - b.split("/").length;
+      });
 
     const anyHtmlCandidates = relFiles
       .filter((rel) => rel.toLowerCase().endsWith(".html"))
@@ -208,11 +223,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Rewrite root-absolute src="/..." and href="/..." in the entry HTML to relative "./..."
+    // so Vite/Webpack builds work cleanly inside subfolder URLs.
+    const bestIndexFullPath = path.join(extractDir, bestIndex);
+    const rawHtml = await fs.readFile(bestIndexFullPath, "utf8");
+    const fixedHtml = rawHtml.replace(
+      /\b(src|href)="\/([^/"][^"]*)"/g,
+      '$1="./$2"'
+    );
+    if (fixedHtml !== rawHtml) {
+      await fs.writeFile(bestIndexFullPath, fixedHtml, "utf8");
+    }
+
+    // Only upload files inside the entry HTML's directory (skips source files outside dist/)
+    const entryDirPrefix = path.posix.dirname(bestIndex);
+    const filesToPublish =
+      entryDirPrefix && entryDirPrefix !== "."
+        ? relFiles.filter(
+            (rel) => rel === bestIndex || rel.startsWith(`${entryDirPrefix}/`)
+          )
+        : relFiles;
+
     if (isSpacesConfigured()) {
       let indexPublicUrl = "";
       const batchSize = 8;
-      for (let i = 0; i < relFiles.length; i += batchSize) {
-        const batch = relFiles.slice(i, i + batchSize);
+      for (let i = 0; i < filesToPublish.length; i += batchSize) {
+        const batch = filesToPublish.slice(i, i + batchSize);
         const urls = await Promise.all(
           batch.map((rel) =>
             uploadFileToSpaces(
@@ -232,7 +268,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           embedUrl: indexPublicUrl,
-          filesExtracted: relFiles.length,
+          filesExtracted: filesToPublish.length,
           storage: "spaces",
         },
         { status: 201 }
@@ -240,7 +276,7 @@ export async function POST(request: NextRequest) {
     }
 
     const destBuildDir = await ensureUploadsDir("builds", buildId);
-    for (const rel of relFiles) {
+    for (const rel of filesToPublish) {
       const src = path.join(extractDir, rel);
       const dest = path.resolve(destBuildDir, rel);
       if (!dest.startsWith(destBuildDir + path.sep)) continue;
@@ -251,7 +287,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         embedUrl: `/uploads/builds/${buildId}/${bestIndex}`,
-        filesExtracted: relFiles.length,
+        filesExtracted: filesToPublish.length,
         storage: "local",
       },
       { status: 201 }
