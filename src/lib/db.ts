@@ -1,5 +1,13 @@
 import mysql, { Pool, RowDataPacket } from "mysql2/promise";
-import { Developer, Game, GameComment, Genre, Platform, ReleaseStatus } from "@/types/playforge";
+import {
+  Developer,
+  Game,
+  GameComment,
+  GameJam,
+  Genre,
+  Platform,
+  ReleaseStatus,
+} from "@/types/playforge";
 
 declare global {
   var __devplayPool: Pool | undefined;
@@ -153,16 +161,37 @@ async function initSchemaAndSeed(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
-  // Safe migration: add plays column if missing on existing tables
-  const [playsCol] = await pool.query<RowDataPacket[]>(
-    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'games' AND COLUMN_NAME = 'plays'`
-  );
-  if (playsCol.length === 0) {
-    await pool.query(
-      "ALTER TABLE games ADD COLUMN plays INT NOT NULL DEFAULT 0 AFTER upvotes"
+  // Safe migrations for new columns on existing tables
+  const migrations: { col: string; ddl: string }[] = [
+    { col: "plays", ddl: "ALTER TABLE games ADD COLUMN plays INT NOT NULL DEFAULT 0 AFTER upvotes" },
+    { col: "download_url", ddl: "ALTER TABLE games ADD COLUMN download_url VARCHAR(500) NULL AFTER embed_url" },
+    { col: "download_label", ddl: "ALTER TABLE games ADD COLUMN download_label VARCHAR(120) NULL AFTER download_url" },
+    { col: "jam_slug", ddl: "ALTER TABLE games ADD COLUMN jam_slug VARCHAR(80) NULL AFTER download_label" },
+  ];
+
+  for (const m of migrations) {
+    const [cols] = await pool.query<RowDataPacket[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'games' AND COLUMN_NAME = ?`,
+      [m.col]
     );
+    if (cols.length === 0) {
+      await pool.query(m.ddl);
+    }
   }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS jams (
+      slug VARCHAR(80) PRIMARY KEY,
+      title VARCHAR(160) NOT NULL,
+      theme VARCHAR(160) NOT NULL DEFAULT '',
+      description TEXT NOT NULL,
+      starts_at VARCHAR(32) NOT NULL,
+      ends_at VARCHAR(32) NOT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'Active',
+      created_at VARCHAR(40) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
 }
 
 export async function ensureDatabaseReady(): Promise<void> {
@@ -178,6 +207,7 @@ export async function ensureDatabaseReady(): Promise<void> {
 export async function fetchAllData(actorHandle?: string | null): Promise<{
   developers: Developer[];
   games: Game[];
+  jams: GameJam[];
   followedHandles: string[];
 }> {
   await ensureDatabaseReady();
@@ -194,6 +224,9 @@ export async function fetchAllData(actorHandle?: string | null): Promise<{
   );
   const [commentRows] = await pool.query<RowDataPacket[]>(
     "SELECT * FROM game_comments ORDER BY created_at DESC"
+  );
+  const [jamRows] = await pool.query<RowDataPacket[]>(
+    "SELECT * FROM jams ORDER BY created_at DESC"
   );
 
   const upvotesByGame = new Map<string, string[]>();
@@ -249,6 +282,9 @@ export async function fetchAllData(actorHandle?: string | null): Promise<{
     coverUrl: row.cover_url,
     screenshots: parseJsonArray<string>(row.screenshots_json),
     embedUrl: row.embed_url ?? undefined,
+    downloadUrl: row.download_url ?? undefined,
+    downloadLabel: row.download_label ?? undefined,
+    jamSlug: row.jam_slug ?? undefined,
     storeUrl: row.store_url ?? undefined,
     repoUrl: row.repo_url ?? undefined,
     upvotes: Number(row.upvotes ?? 0),
@@ -257,6 +293,17 @@ export async function fetchAllData(actorHandle?: string | null): Promise<{
     comments: commentsByGame.get(row.id) ?? [],
     createdAt: row.created_at,
     featured: Boolean(row.featured),
+  }));
+
+  const jams: GameJam[] = jamRows.map((row) => ({
+    slug: row.slug,
+    title: row.title,
+    theme: row.theme,
+    description: row.description,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    status: (row.status as GameJam["status"]) || "Active",
+    createdAt: row.created_at,
   }));
 
   let followedHandles: string[] = [];
@@ -268,5 +315,5 @@ export async function fetchAllData(actorHandle?: string | null): Promise<{
     followedHandles = followRows.map((r) => String(r.target_handle));
   }
 
-  return { developers, games, followedHandles };
+  return { developers, games, jams, followedHandles };
 }

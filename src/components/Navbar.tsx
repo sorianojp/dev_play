@@ -8,6 +8,7 @@ import {
   Plus,
   Users,
   Trophy,
+  Flame,
   Search,
   Sun,
   Moon,
@@ -97,6 +98,13 @@ export function Navbar() {
             >
               <Trophy className="h-4 w-4 opacity-75" />
               <span>Leaderboard</span>
+            </Link>
+            <Link
+              href="/jams"
+              className={navLinkClass(pathname.startsWith("/jams"))}
+            >
+              <Flame className="h-4 w-4 opacity-75" />
+              <span>Jams</span>
             </Link>
           </nav>
         </div>

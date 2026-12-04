@@ -29,6 +29,10 @@ export function AuthModal() {
   const [tagline, setTagline] = useState("");
   const [location, setLocation] = useState("");
   const [bio, setBio] = useState("");
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -163,6 +167,16 @@ export function AuthModal() {
             </Link>
             <button
               type="button"
+              onClick={() => {
+                setShowChangePw((v) => !v);
+                setPwMsg(null);
+              }}
+              className="rounded-2xl bg-[var(--bg-muted)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:opacity-85"
+            >
+              Password
+            </button>
+            <button
+              type="button"
               onClick={async () => {
                 await signOut();
                 closeAuthModal();
@@ -173,6 +187,78 @@ export function AuthModal() {
               Sign Out
             </button>
           </div>
+
+          {showChangePw && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwMsg(null);
+                setSubmitting(true);
+                try {
+                  const res = await fetch("/api/auth/password", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ currentPassword, newPassword }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    setPwMsg({
+                      ok: false,
+                      text: data.error ?? "Failed to update password.",
+                    });
+                  } else {
+                    setCurrentPassword("");
+                    setNewPassword("");
+                    setPwMsg({ ok: true, text: "Password updated!" });
+                  }
+                } catch {
+                  setPwMsg({ ok: false, text: "Network error." });
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="space-y-3 border-t border-[var(--border)] pt-4"
+            >
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-subtle)]">
+                Change Password
+              </div>
+              {pwMsg && (
+                <div
+                  className={`rounded-2xl px-3.5 py-2 text-xs font-semibold ${
+                    pwMsg.ok
+                      ? "bg-[var(--success-soft)] text-[var(--success)]"
+                      : "bg-[var(--danger-soft)] text-[var(--danger)]"
+                  }`}
+                >
+                  {pwMsg.text}
+                </div>
+              )}
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Current password"
+                className={inputClass}
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password (8+ characters)"
+                className={inputClass}
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-2xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--accent-strong)] disabled:opacity-50"
+              >
+                {submitting ? "Updating..." : "Update Password"}
+              </button>
+            </form>
+          )}
         </div>
       ) : (
         <>

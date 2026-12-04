@@ -12,6 +12,7 @@ import {
   FileArchive,
   Images,
   X,
+  Download,
 } from "lucide-react";
 import { usePlayForge } from "@/context/PlayForgeContext";
 import {
@@ -45,7 +46,7 @@ async function uploadImageFile(file: File): Promise<string> {
 
 export default function SubmitGamePage() {
   const router = useRouter();
-  const { currentUser, openAuthModal, submitGame } = usePlayForge();
+  const { currentUser, jams, openAuthModal, submitGame } = usePlayForge();
 
   const [title, setTitle] = useState("");
   const [tagline, setTagline] = useState("");
@@ -59,11 +60,15 @@ export default function SubmitGamePage() {
   const [coverUrl, setCoverUrl] = useState(PRESET_COVERS[0].url);
   const [screenshots, setScreenshots] = useState<string[]>([]);
   const [embedUrl, setEmbedUrl] = useState("");
+  const [downloadUrl, setDownloadUrl] = useState("");
+  const [downloadLabel, setDownloadLabel] = useState("");
+  const [jamSlug, setJamSlug] = useState("");
   const [storeUrl, setStoreUrl] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingShots, setUploadingShots] = useState(false);
   const [uploadingBuild, setUploadingBuild] = useState(false);
+  const [uploadingDownload, setUploadingDownload] = useState(false);
   const [buildProgress, setBuildProgress] = useState<number | null>(null);
   const [buildNotice, setBuildNotice] = useState<string | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
@@ -186,6 +191,36 @@ export default function SubmitGamePage() {
     }
   };
 
+  const handleDownloadUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingDownload(true);
+    try {
+      const res = await fetch("/api/upload/download", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-File-Name": encodeURIComponent(file.name),
+        },
+        body: file,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Download upload failed.");
+      setDownloadUrl(String(data.downloadUrl));
+      setDownloadLabel(String(data.downloadLabel));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not upload downloadable file."
+      );
+    } finally {
+      setUploadingDownload(false);
+      e.target.value = "";
+    }
+  };
+
   const parsedTags = tagsInput
     .split(",")
     .map((t) => t.trim().toLowerCase().replace(/^#/, ""))
@@ -224,6 +259,9 @@ export default function SubmitGamePage() {
       coverUrl,
       screenshots: allShots,
       embedUrl: embedUrl.trim() || undefined,
+      downloadUrl: downloadUrl.trim() || undefined,
+      downloadLabel: downloadLabel.trim() || undefined,
+      jamSlug: jamSlug.trim() || undefined,
       storeUrl: storeUrl.trim() || undefined,
       repoUrl: repoUrl.trim() || undefined,
     });
@@ -529,6 +567,57 @@ export default function SubmitGamePage() {
                 className={`${fieldClass} font-mono`}
               />
             </div>
+
+            <div className="rounded-2xl bg-[var(--bg)] p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <div className="text-xs font-bold text-[var(--text)]">
+                    Direct Downloadable Build (Optional · .apk, .exe, .dmg, .zip)
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    For Android, Windows, macOS, or Linux builds up to 1GB.
+                  </p>
+                </div>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-muted)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition hover:opacity-85">
+                  <Download className="h-4 w-4 text-[var(--accent)]" />
+                  {uploadingDownload ? "Uploading..." : "Upload Downloadable"}
+                  <input
+                    type="file"
+                    accept=".apk,.zip,.exe,.dmg,.AppImage,.msi,.gz,.7z"
+                    disabled={uploadingDownload}
+                    onChange={handleDownloadUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              {downloadUrl && (
+                <p className="mt-2.5 text-xs font-semibold text-[var(--success)]">
+                  ✓ Attached: {downloadLabel || downloadUrl}
+                </p>
+              )}
+            </div>
+
+            {jams.length > 0 && (
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Game Jam Entry (Optional)
+                </label>
+                <select
+                  value={jamSlug}
+                  onChange={(e) => setJamSlug(e.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="">None (Regular Showcase)</option>
+                  {jams
+                    .filter((j) => j.status !== "Ended")
+                    .map((j) => (
+                      <option key={j.slug} value={j.slug}>
+                        {j.title} ({j.status})
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>

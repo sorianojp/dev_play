@@ -66,6 +66,9 @@ export interface Game {
   coverUrl: string;
   screenshots: string[];
   embedUrl?: string;
+  downloadUrl?: string;
+  downloadLabel?: string;
+  jamSlug?: string;
   storeUrl?: string;
   repoUrl?: string;
   upvotes: number;
@@ -74,6 +77,17 @@ export interface Game {
   comments: GameComment[];
   createdAt: string;
   featured?: boolean;
+}
+
+export interface GameJam {
+  slug: string;
+  title: string;
+  theme: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  status: "Active" | "Upcoming" | "Ended";
+  createdAt: string;
 }
 
 export const ALL_GENRES: Genre[] = [

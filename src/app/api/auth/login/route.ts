@@ -2,9 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { RowDataPacket } from "mysql2/promise";
 import { ensureDatabaseReady, getPool, isDatabaseConfigured, parseJsonArray } from "@/lib/db";
 import { createSession, verifyPassword } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { Developer } from "@/types/playforge";
 
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request.headers);
+  const rl = checkRateLimit(`login:${ip}`, 15, 15 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Please wait a few minutes." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   if (!isDatabaseConfigured()) {
     return NextResponse.json(
       { error: "Database is not configured." },

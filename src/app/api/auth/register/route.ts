@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { RowDataPacket } from "mysql2/promise";
 import { ensureDatabaseReady, getPool, isDatabaseConfigured } from "@/lib/db";
 import { createSession, hashPassword } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { Developer } from "@/types/playforge";
 
 const AVATAR_GRADIENTS = [
@@ -14,6 +15,15 @@ const AVATAR_GRADIENTS = [
 ];
 
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request.headers);
+  const rl = checkRateLimit(`register:${ip}`, 10, 15 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many registration attempts. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   if (!isDatabaseConfigured()) {
     return NextResponse.json(
       { error: "Database is not configured." },

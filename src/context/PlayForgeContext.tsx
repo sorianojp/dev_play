@@ -1,7 +1,14 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { Developer, Game, Genre, Platform, ReleaseStatus } from "@/types/playforge";
+import {
+  Developer,
+  Game,
+  GameJam,
+  Genre,
+  Platform,
+  ReleaseStatus,
+} from "@/types/playforge";
 import { SEED_DEVELOPERS, SEED_GAMES } from "@/data/seed";
 
 const STORAGE_KEY = "devplay_store_v1";
@@ -26,6 +33,9 @@ export interface NewGameInput {
   coverUrl: string;
   screenshots: string[];
   embedUrl?: string;
+  downloadUrl?: string;
+  downloadLabel?: string;
+  jamSlug?: string;
   storeUrl?: string;
   repoUrl?: string;
 }
@@ -46,6 +56,7 @@ export interface NewDeveloperInput {
 interface PlayForgeContextValue {
   games: Game[];
   developers: Developer[];
+  jams: GameJam[];
   currentUser: Developer | null;
   followedHandles: string[];
   hydrated: boolean;
@@ -107,6 +118,7 @@ function slugify(text: string): string {
 export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
   const [games, setGames] = useState<Game[]>([]);
   const [developers, setDevelopers] = useState<Developer[]>([]);
+  const [jams, setJams] = useState<GameJam[]>([]);
   const [currentUserHandle, setCurrentUserHandle] = useState<string | null>(null);
   const [followedHandles, setFollowedHandles] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -121,6 +133,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
       setStorageMode("mysql");
       setDevelopers(Array.isArray(data.developers) ? data.developers : []);
       setGames(Array.isArray(data.games) ? data.games : []);
+      setJams(Array.isArray(data.jams) ? data.jams : []);
       setCurrentUserHandle(data.currentUserHandle ?? null);
       setFollowedHandles(Array.isArray(data.followedHandles) ? data.followedHandles : []);
     }
@@ -138,6 +151,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
           setStorageMode("mysql");
           setDevelopers(Array.isArray(data.developers) ? data.developers : []);
           setGames(Array.isArray(data.games) ? data.games : []);
+          setJams(Array.isArray(data.jams) ? data.jams : []);
           setCurrentUserHandle(data.currentUserHandle ?? null);
           setFollowedHandles(
             Array.isArray(data.followedHandles) ? data.followedHandles : []
@@ -442,6 +456,9 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
           ? input.screenshots
           : [input.coverUrl.trim() || "/covers/neon-drift.svg"],
       embedUrl: input.embedUrl?.trim() || undefined,
+      downloadUrl: input.downloadUrl?.trim() || undefined,
+      downloadLabel: input.downloadLabel?.trim() || undefined,
+      jamSlug: input.jamSlug?.trim() || undefined,
       storeUrl: input.storeUrl?.trim() || undefined,
       repoUrl: input.repoUrl?.trim() || undefined,
       upvotes: 1,
@@ -489,6 +506,9 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
           ? input.screenshots
           : [input.coverUrl.trim() || "/covers/neon-drift.svg"],
       embedUrl: input.embedUrl?.trim() || undefined,
+      downloadUrl: input.downloadUrl?.trim() || undefined,
+      downloadLabel: input.downloadLabel?.trim() || undefined,
+      jamSlug: input.jamSlug?.trim() || undefined,
       storeUrl: input.storeUrl?.trim() || undefined,
       repoUrl: input.repoUrl?.trim() || undefined,
     };
@@ -592,6 +612,7 @@ export function PlayForgeProvider({ children }: { children: React.ReactNode }) {
       value={{
         games,
         developers,
+        jams,
         currentUser,
         followedHandles,
         hydrated,

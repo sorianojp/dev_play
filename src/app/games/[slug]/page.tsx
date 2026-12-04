@@ -20,8 +20,10 @@ import {
   Images,
   Pencil,
   Trash2,
+  Download,
 } from "lucide-react";
 import { usePlayForge } from "@/context/PlayForgeContext";
+import { GameShareBar } from "@/components/GameShareBar";
 
 function formatUtcDate(iso: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -340,6 +342,14 @@ export default function GameDetailPage() {
                 ))}
               </div>
             )}
+
+            <div className="mt-6 border-t border-[var(--border)] pt-5">
+              <GameShareBar
+                slug={game.slug}
+                title={game.title}
+                tagline={game.tagline}
+              />
+            </div>
           </div>
 
           {/* Comments Section */}
@@ -451,6 +461,18 @@ export default function GameDetailPage() {
             </button>
 
             <div className="mt-3 grid grid-cols-1 gap-2">
+              {game.downloadUrl && (
+                <a
+                  href={game.downloadUrl}
+                  download
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--success-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--success)] transition hover:opacity-85"
+                >
+                  <Download className="h-4 w-4" />
+                  <span className="truncate">
+                    {game.downloadLabel || "Download Build"}
+                  </span>
+                </a>
+              )}
               {game.storeUrl && (
                 <a
                   href={game.storeUrl}

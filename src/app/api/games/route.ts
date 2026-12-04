@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
 
     await pool.execute(
       `INSERT INTO games
-        (id, slug, title, tagline, description, dev_handle, genre, tags_json, platforms_json, status, engine, version, cover_url, screenshots_json, embed_url, store_url, repo_url, upvotes, featured, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, slug, title, tagline, description, dev_handle, genre, tags_json, platforms_json, status, engine, version, cover_url, screenshots_json, embed_url, download_url, download_label, jam_slug, store_url, repo_url, upvotes, featured, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         game.id,
         finalSlug,
@@ -53,6 +53,9 @@ export async function POST(request: NextRequest) {
         game.coverUrl,
         JSON.stringify(game.screenshots ?? [game.coverUrl]),
         game.embedUrl ?? null,
+        game.downloadUrl ?? null,
+        game.downloadLabel ?? null,
+        game.jamSlug ?? null,
         game.storeUrl ?? null,
         game.repoUrl ?? null,
         1,

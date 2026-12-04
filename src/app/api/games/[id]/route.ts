@@ -52,6 +52,9 @@ export async function PATCH(
       coverUrl?: string;
       screenshots?: string[];
       embedUrl?: string | null;
+      downloadUrl?: string | null;
+      downloadLabel?: string | null;
+      jamSlug?: string | null;
       storeUrl?: string | null;
       repoUrl?: string | null;
     };
@@ -83,6 +86,9 @@ export async function PATCH(
            cover_url = ?,
            screenshots_json = ?,
            embed_url = ?,
+           download_url = ?,
+           download_label = ?,
+           jam_slug = ?,
            store_url = ?,
            repo_url = ?
        WHERE id = ? AND dev_handle = ?`,
@@ -99,6 +105,9 @@ export async function PATCH(
         coverUrl,
         JSON.stringify(screenshots),
         body.embedUrl?.trim() || null,
+        body.downloadUrl?.trim() || null,
+        body.downloadLabel?.trim() || null,
+        body.jamSlug?.trim() || null,
         body.storeUrl?.trim() || null,
         body.repoUrl?.trim() || null,
         id,

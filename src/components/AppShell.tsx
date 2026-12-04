@@ -42,6 +42,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/leaderboard" className="transition hover:text-white">
               Leaderboard
             </Link>
+            <Link href="/jams" className="transition hover:text-white">
+              Game Jams
+            </Link>
             <Link href="/submit" className="transition hover:text-white">
               Submit a Game
             </Link>
